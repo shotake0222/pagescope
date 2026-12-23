@@ -24,7 +24,7 @@ const Brand: FC<{ big?: boolean }> = ({ big }) => (
   </span>
 );
 
-export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: boolean; sent?: boolean }> = (p) => {
+export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: boolean; hasTokushoho: boolean; sent?: boolean }> = (p) => {
   const ld = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -189,7 +189,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">なぜ、単なる「変更通知」ではダメなのか？</h2>
           <p class="text-sm text-slate-400">大量のソースコードの山から差分を探す時間はもう不要。プロのマーケターのために設計された差分インテリジェンスです。</p>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
           <Feature n="①" title="AIによる「一瞬」の差分サマリー">
             変更点をAIが即座に解析。「競合がどう戦略を変えたか」の要約と重要度・次の一手を自動生成するため、一目で変更の本質が理解できます。
           </Feature>
@@ -199,6 +199,20 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
           <Feature n="③" title="ログイン不要の1秒共有URL">
             検知したAIサマリーとビフォーアフターのレポートを公開リンクに。SlackやChatworkに貼るだけで、競合調査の報告が完了します。
           </Feature>
+          <Feature n="④" title="価格の自動トラッキング">
+            ページ内の「○○円」「¥○○」を自動で読み取り、値上げ・値下げを即座に検知。競合ごとの価格推移をグラフで確認できます。
+          </Feature>
+          <Feature n="⑤" title="キーワードアラート＆ノイズ除外">
+            「値下げ」「キャンペーン」などの語の出現・消滅を重要アラートとして通知。日付や在庫数など毎回変わる箇所は除外ルールで無視できます。
+          </Feature>
+          <Feature n="⑥" title="毎週届く「週次AIレポート」">
+            毎週月曜の朝、1週間分の競合の動きをAIが総括し、来週取るべきアクションまで提案。経営会議の資料にそのまま使えます。
+          </Feature>
+        </div>
+        <div class="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+          <MiniFeature title="メール通知" body="重要な変更だけ／すべて、を選んでチームに自動通知" />
+          <MiniFeature title="クライアント共有ページ" body="監視先ごとの履歴・価格推移を公開URLで報告" />
+          <MiniFeature title="変更前後の画面比較・CSV出力" body="スクリーンショットの比較と履歴のエクスポート" />
         </div>
       </section>
 
@@ -270,6 +284,15 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
           <Faq q="AIサマリー機能はどのような内容を出力しますか？">
             変更前後のテキストを比較し、単に「テキストが変更された」だけでなく、「価格が〇〇円高くなった」「〇〇の特典が追加された」など、マーケティング視点で重要な変更と競合の意図、取るべき対抗策を自然な日本語で要約します。重要度とカテゴリタグも自動で付与されます。
           </Faq>
+          <Faq q="価格の変化はどのように検知されますか？">
+            監視エリア内の「9,800円」「¥10,500」「1.5万円」などの表記を自動で読み取り、前回から値段が変わると「値上げ」「値下げ」として重要アラートになります。監視先ごとの詳細画面で価格の推移をグラフで確認できます。
+          </Faq>
+          <Faq q="日付やアクセス数など、毎回変わる部分で誤検知しませんか？">
+            空白や記号だけの変化は自動で無視します。さらに監視先ごとに「除外ルール」を設定でき、「最終更新日」「残り○名」のような毎回変わる行を比較対象から外せます。登録前の「抽出テスト」で、どの文字が監視されるかを事前に確認できます。
+          </Faq>
+          <Faq q="クライアントへの報告にも使えますか？">
+            はい。変更ごとのレポートURLに加えて、監視先ごとに履歴と価格推移をまとめた「クライアント共有ページ」を発行できます（いつでも停止可能）。毎週の「週次AIレポート」もURLで共有でき、PDF化やCSV出力にも対応しています。
+          </Faq>
           <Faq q="特定のエリアだけを監視することは可能ですか？">
             可能です。監視したいエリアのCSSセレクタ（例：<code class="bg-slate-950 text-slate-300 px-1 rounded font-mono text-xs">.price-box</code> や{' '}
             <code class="bg-slate-950 text-slate-300 px-1 rounded font-mono text-xs">#main-campaign</code>）を指定することで、口コミやフッターなどのノイズを除外したピンポイントパトロールが行えます。
@@ -315,10 +338,10 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
       <footer class="bg-slate-950 border-t border-slate-900 py-12 text-center">
         <div class="max-w-7xl mx-auto px-4">
           <div class="flex flex-col sm:flex-row items-center justify-center space-y-4 sm:space-y-0 sm:space-x-8 mb-8 text-sm">
-            <a href="#" class="text-slate-500 hover:text-slate-300 transition">運営会社</a>
-            <a href="#" class="text-slate-500 hover:text-slate-300 transition">利用規約</a>
-            <a href="#" class="text-slate-500 hover:text-slate-300 transition">プライバシーポリシー</a>
-            <a href="#" class="text-slate-500 hover:text-slate-300 transition">特定商取引法に基づく表記</a>
+            <a href="/terms" class="text-slate-500 hover:text-slate-300 transition">利用規約</a>
+            <a href="/privacy" class="text-slate-500 hover:text-slate-300 transition">プライバシーポリシー</a>
+            {p.hasTokushoho && <a href="/tokushoho" class="text-slate-500 hover:text-slate-300 transition">特定商取引法に基づく表記</a>}
+            <a href="/login" class="text-slate-500 hover:text-slate-300 transition">ログイン</a>
           </div>
           <p class="text-slate-600 text-xs">&copy; {new Date().getFullYear()} PageScope All Rights Reserved.</p>
         </div>
@@ -332,6 +355,13 @@ const Feature: FC<{ n: string; title: string; children?: any }> = (p) => (
     <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-lg">{p.n}</div>
     <h3 class="text-lg font-bold text-white">{p.title}</h3>
     <p class="text-sm text-slate-400 leading-relaxed">{p.children}</p>
+  </div>
+);
+
+const MiniFeature: FC<{ title: string; body: string }> = (p) => (
+  <div class="bg-slate-900/40 border border-slate-800 rounded-xl px-4 py-4">
+    <p class="text-sm font-bold text-emerald-300">{p.title}</p>
+    <p class="text-xs text-slate-400 mt-1 leading-relaxed">{p.body}</p>
   </div>
 );
 
@@ -353,8 +383,10 @@ const COMMON_FEATURES = [
   `自動パトロール：${describeInterval()}`,
   '手動での即時パトロール',
   'AI自動サマリー（意図の分析と対抗策）',
-  'ビジュアル・アーカイブ（スクショ自動保存）',
-  'ログイン不要のレポート共有URL',
+  '価格トラッキング・キーワードアラート',
+  '週次AIレポート・メール通知',
+  'クライアント共有ページ・CSV出力',
+  'ビジュアル・アーカイブ（変更前後の比較）',
   '請求書払い（銀行振込）対応',
 ];
 

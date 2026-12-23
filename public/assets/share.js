@@ -4,6 +4,14 @@
 
   document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
 
+  // 変更前後のスクリーンショット比較スライダー
+  document.querySelectorAll('[data-compare-range]').forEach((range) => {
+    const box = range.parentElement.querySelector('[data-compare]');
+    const set = () => box && box.style.setProperty('--pos', range.value + '%');
+    range.addEventListener('input', set);
+    set();
+  });
+
   const dataEl = document.getElementById('diff-data');
   if (!dataEl) return;
   const { old: oldText, new: newText } = JSON.parse(dataEl.textContent);

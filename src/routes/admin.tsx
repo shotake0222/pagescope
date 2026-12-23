@@ -3,8 +3,8 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { clientIp, createSession, destroySession, destroyUserSessions, hashPassword, isAdmin, rateLimitHit, rateLimitReset } from '../lib/auth';
 import { PLAN_IDS, type PlanId } from '../lib/plans';
-import { isValidEmail, randomPassword, safeEqual } from '../lib/util';
-import { AdminPage, type AdminUserRow } from '../views/admin';
+import { isValidEmail, nowSec, randomPassword, safeEqual } from '../lib/util';
+import { AdminPage, type AdminErrorRow, type AdminStats, type AdminUserRow } from '../views/admin';
 import { AdminLoginPage } from '../views/auth';
 import { deleteScreenshots } from './app';
 
@@ -13,21 +13,51 @@ export const adminRoutes = new Hono<AppEnv>();
 const configured = (env: AppEnv['Bindings']) => !!env.ADMIN_USER && !!env.ADMIN_PASSWORD;
 
 async function render(c: Context<AppEnv>, extra: { message?: string; error?: string; generatedPassword?: string } = {}) {
-  const [users, stats] = await Promise.all([
+  const now = nowSec();
+  const [users, stats, errors] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT u.id, u.email, u.plan_type, u.admin_memo, u.created_at,
+      `SELECT u.id, u.email, u.plan_type, u.admin_memo, u.created_at, u.company_name, u.contract_until, u.last_login_at,
               (SELECT COUNT(*) FROM watch_targets t WHERE t.user_id = u.id) AS target_count,
+              (SELECT COUNT(*) FROM diff_histories h JOIN watch_targets t ON t.id = h.target_id WHERE t.user_id = u.id AND h.is_baseline = 0 AND h.detected_at >= ?) AS week_changes,
               (SELECT MAX(h.detected_at) FROM diff_histories h JOIN watch_targets t ON t.id = h.target_id WHERE t.user_id = u.id AND h.is_baseline = 0) AS last_detected_at
        FROM users u ORDER BY u.id DESC`,
-    ).all<AdminUserRow>(),
+    )
+      .bind(now - 7 * 86400)
+      .all<AdminUserRow>(),
     c.env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM watch_targets) AS targets,
-              (SELECT COUNT(*) FROM diff_histories) AS histories,
-              (SELECT COUNT(*) FROM watch_targets WHERE last_error IS NOT NULL) AS errors`,
-    ).first<{ targets: number; histories: number; errors: number }>(),
+              (SELECT COUNT(*) FROM watch_targets WHERE paused = 0) AS active_targets,
+              (SELECT COUNT(*) FROM diff_histories WHERE is_baseline = 0) AS histories,
+              (SELECT COUNT(*) FROM diff_histories WHERE is_baseline = 0 AND detected_at >= ?) AS week_changes,
+              (SELECT COUNT(*) FROM watch_targets WHERE last_error IS NOT NULL) AS errors,
+              (SELECT COUNT(*) FROM weekly_reports) AS weekly_reports,
+              (SELECT COUNT(*) FROM users WHERE last_login_at >= ?) AS active_users`,
+    )
+      .bind(now - 7 * 86400, now - 30 * 86400)
+      .first<AdminStats>(),
+    c.env.DB.prepare(
+      `SELECT t.id, t.target_name, t.target_url, t.last_error, t.last_checked_at, u.email
+       FROM watch_targets t JOIN users u ON u.id = t.user_id WHERE t.last_error IS NOT NULL ORDER BY t.last_checked_at DESC LIMIT 30`,
+    ).all<AdminErrorRow>(),
   ]);
   c.header('Cache-Control', 'no-store');
-  return c.html(<AdminPage users={users.results} stats={stats ?? { targets: 0, histories: 0, errors: 0 }} {...extra} />);
+  return c.html(
+    <AdminPage
+      users={users.results}
+      stats={stats ?? { targets: 0, active_targets: 0, histories: 0, week_changes: 0, errors: 0, weekly_reports: 0, active_users: 0 }}
+      errors={errors.results}
+      now={now}
+      {...extra}
+    />,
+  );
+}
+
+/** "2027-03-31" → その日の 23:59:59（JST）の UNIX 秒 */
+function parseDateJst(v: string): number | null {
+  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59) / 1000 - 9 * 3600;
+  return Number.isFinite(t) ? t : null;
 }
 
 adminRoutes.get('/admin', async (c) => {
@@ -67,7 +97,9 @@ adminRoutes.post('/admin/users', async (c) => {
   const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
   if (exists) return render(c, { error: 'このメールアドレスは既に登録されています。' });
   const pw = randomPassword();
-  await c.env.DB.prepare('INSERT INTO users (email, password_hash, plan_type) VALUES (?, ?, ?)').bind(email, await hashPassword(c.env, pw), plan).run();
+  await c.env.DB.prepare('INSERT INTO users (email, password_hash, plan_type, company_name, contract_until) VALUES (?, ?, ?, ?, ?)')
+    .bind(email, await hashPassword(c.env, pw), plan, String(body.company_name ?? '').trim().slice(0, 100), parseDateJst(String(body.contract_until ?? '')))
+    .run();
   return render(c, { message: `新規ユーザー「${email}」を登録しました！`, generatedPassword: pw });
 });
 
@@ -76,10 +108,10 @@ adminRoutes.post('/admin/users/:id', async (c) => {
   const body = await c.req.parseBody();
   const plan = String(body.plan_type ?? '') as PlanId;
   if (!PLAN_IDS.includes(plan)) return render(c, { error: '不正なリクエストです。' });
-  await c.env.DB.prepare('UPDATE users SET plan_type = ?, admin_memo = ? WHERE id = ?')
-    .bind(plan, String(body.admin_memo ?? '').slice(0, 2000), id)
+  await c.env.DB.prepare('UPDATE users SET plan_type = ?, admin_memo = ?, company_name = ?, contract_until = ? WHERE id = ?')
+    .bind(plan, String(body.admin_memo ?? '').slice(0, 2000), String(body.company_name ?? '').trim().slice(0, 100), parseDateJst(String(body.contract_until ?? '')), id)
     .run();
-  return render(c, { message: `ユーザーID: ${id} の情報（プラン・メモ）を更新しました。` });
+  return render(c, { message: `ユーザーID: ${id} の情報（プラン・契約期限・メモ）を更新しました。` });
 });
 
 adminRoutes.post('/admin/users/:id/reset-password', async (c) => {

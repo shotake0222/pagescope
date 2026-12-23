@@ -14,6 +14,10 @@ import {
 import { sendMail } from '../lib/notify';
 import { isValidEmail, nowSec, randomHex, sha256Hex } from '../lib/util';
 import { ForgotPage, LoginPage, ResetPage } from '../views/auth';
+import { PrivacyPage, TermsPage, TokushohoPage } from '../views/legal';
+import { PublicTargetPage } from '../views/public-target';
+import type { TargetHistory } from '../views/target';
+import { buildPriceSeries, buildWeeks } from './targets';
 import { LandingPage } from '../views/landing';
 import { MessagePage } from '../views/misc';
 import { DEMO_REPORT, SharePage, type ShareReport } from '../views/share';
@@ -30,6 +34,7 @@ publicRoutes.get('/', async (c) => {
       appUrl={c.env.APP_URL.replace(/\/$/, '')}
       formspreeId={c.env.FORMSPREE_ID}
       loggedIn={!!user}
+      hasTokushoho={!!c.env.OPERATOR_NAME?.trim()}
       sent={c.req.query('sent') === '1'}
     />,
   );
@@ -53,8 +58,16 @@ publicRoutes.get('/share/:token', async (c) => {
     .bind(token)
     .first<HistoryRow & ShareReport>();
   if (!r) return c.html(<MessagePage title="レポートが見つかりません" body="URLが間違っているか、すでに削除された可能性があります。" />, 404);
+  // 変更前のスクリーンショット（同じ監視対象の、ひとつ前の撮影）
+  const prev = r.is_baseline
+    ? null
+    : await c.env.DB.prepare(
+        'SELECT screenshot_key, detected_at FROM diff_histories WHERE target_id = ? AND detected_at < ? AND screenshot_key IS NOT NULL ORDER BY detected_at DESC LIMIT 1',
+      )
+        .bind(r.target_id, r.detected_at)
+        .first<{ screenshot_key: string; detected_at: number }>();
   c.header('X-Robots-Tag', 'noindex');
-  return c.html(<SharePage r={r} demo={false} loggedIn={!!user} />);
+  return c.html(<SharePage r={r} demo={false} loggedIn={!!user} prevShot={prev ?? null} />);
 });
 
 // R2 に保存したスクリーンショット
@@ -68,6 +81,56 @@ publicRoutes.get('/screenshots/:key', async (c) => {
   headers.set('Cache-Control', 'public, max-age=31536000, immutable');
   headers.set('ETag', obj.httpEtag);
   return new Response(obj.body, { headers });
+});
+
+// ---------------------------------------------------------------------------
+// クライアント共有ページ（監視対象ごとの公開ページ。発行・停止は監視対象の詳細画面から）
+// ---------------------------------------------------------------------------
+publicRoutes.get('/r/:token', async (c) => {
+  const token = c.req.param('token');
+  const notFound = () => c.html(<MessagePage title="ページが見つかりません" body="共有が停止されたか、URLが間違っている可能性があります。" />, 404);
+  if (!/^[a-f0-9]{32}$/i.test(token)) return notFound();
+  const t = await c.env.DB.prepare(
+    `SELECT t.id, t.target_name, t.target_url, t.selector, t.last_checked_at, t.last_prices, t.check_count, t.paused, u.company_name
+     FROM watch_targets t JOIN users u ON u.id = t.user_id WHERE t.public_token = ?`,
+  )
+    .bind(token)
+    .first<{ id: number; target_name: string; target_url: string; selector: string; last_checked_at: number | null; last_prices: string | null; check_count: number; paused: number; company_name: string }>();
+  if (!t) return notFound();
+  const [{ results: histories }, counts, { results: times }] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, target_id, ai_summary, ai_importance, ai_tags, screenshot_key, share_token, is_baseline, added_chars, removed_chars,
+              detected_at, prices_before, prices_after, keyword_hits, notified_at
+       FROM diff_histories WHERE target_id = ? ORDER BY detected_at DESC, id DESC LIMIT 50`,
+    )
+      .bind(t.id)
+      .all<TargetHistory>(),
+    c.env.DB.prepare('SELECT COUNT(*) AS n FROM diff_histories WHERE target_id = ? AND is_baseline = 0').bind(t.id).first<{ n: number }>(),
+    c.env.DB.prepare('SELECT detected_at FROM diff_histories WHERE target_id = ? AND is_baseline = 0 AND detected_at >= ?')
+      .bind(t.id, nowSec() - 13 * 7 * 86400)
+      .all<{ detected_at: number }>(),
+  ]);
+  c.header('X-Robots-Tag', 'noindex');
+  return c.html(
+    <PublicTargetPage
+      t={t}
+      histories={histories}
+      changeCount={counts?.n ?? 0}
+      priceSeries={buildPriceSeries(histories, t.last_prices)}
+      weeks={buildWeeks(times.map((r) => r.detected_at))}
+      ownerCompany={t.company_name}
+    />,
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 規約類
+// ---------------------------------------------------------------------------
+publicRoutes.get('/terms', (c) => c.html(<TermsPage env={c.env} />));
+publicRoutes.get('/privacy', (c) => c.html(<PrivacyPage env={c.env} />));
+publicRoutes.get('/tokushoho', (c) => {
+  if (!c.env.OPERATOR_NAME?.trim()) return c.html(<MessagePage title="ページが見つかりません" body="URLが間違っているか、ページが移動した可能性があります。" />, 404);
+  return c.html(<TokushohoPage env={c.env} />);
 });
 
 // ---------------------------------------------------------------------------
@@ -103,6 +166,7 @@ publicRoutes.post('/login', async (c) => {
   if (v.needsRehash) {
     await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(c.env, password), user.id).run();
   }
+  await c.env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(nowSec(), user.id).run();
   await rateLimitReset(c.env, mailKey);
   await createSession(c, 'user', user.id);
   return c.redirect('/dashboard');

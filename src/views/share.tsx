@@ -1,6 +1,6 @@
 import type { FC } from 'hono/jsx';
 import { formatJst } from '../lib/util';
-import { parseTags } from './dashboard';
+import { KeywordBadge, parseTags, PriceBadge } from './parts';
 import { Icon, Layout, LogoMark, Wordmark, jsonForScript } from './layout';
 
 export interface ShareReport {
@@ -17,6 +17,9 @@ export interface ShareReport {
   is_baseline: number;
   added_chars: number;
   removed_chars: number;
+  prices_before?: string | null;
+  prices_after?: string | null;
+  keyword_hits?: string | null;
 }
 
 export const DEMO_REPORT: ShareReport = {
@@ -36,6 +39,9 @@ export const DEMO_REPORT: ShareReport = {
   is_baseline: 0,
   added_chars: 28,
   removed_chars: 27,
+  prices_before: JSON.stringify([{ value: 9800, label: '通常プラン：月額 9,800円' }, { value: 0, label: '初期費用：無料' }]),
+  prices_after: JSON.stringify([{ value: 10500, label: '通常プラン：月額 10,500円' }, { value: 0, label: '初期費用：無料' }]),
+  keyword_hits: JSON.stringify({ appeared: ['プレゼント'], disappeared: ['初月無料'] }),
 };
 
 const IMPORTANCE: Record<string, { label: string; cls: string; dot: string }> = {
@@ -44,11 +50,12 @@ const IMPORTANCE: Record<string, { label: string; cls: string; dot: string }> = 
   low: { label: '重要度: 低', cls: 'border-slate-700 bg-slate-900 text-slate-400', dot: 'bg-slate-400' },
 };
 
-export const SharePage: FC<{ r: ShareReport; demo: boolean; loggedIn: boolean }> = ({ r, demo, loggedIn }) => {
+export const SharePage: FC<{ r: ShareReport; demo: boolean; loggedIn: boolean; prevShot?: { screenshot_key: string; detected_at: number } | null }> = ({ r, demo, loggedIn, prevShot }) => {
   const baseline = !!r.is_baseline || !r.old_content.trim();
   const tags = parseTags(r.ai_tags);
   const imp = r.ai_importance ? IMPORTANCE[r.ai_importance] : undefined;
   const shot = r.screenshot_key ? `/screenshots/${encodeURIComponent(r.screenshot_key)}` : null;
+  const before = prevShot ? `/screenshots/${encodeURIComponent(prevShot.screenshot_key)}` : null;
 
   return (
     <Layout
@@ -178,28 +185,51 @@ export const SharePage: FC<{ r: ShareReport; demo: boolean; loggedIn: boolean }>
                     </div>
                   )}
                 </div>
-                <div class="grow min-w-0 text-sm text-slate-300 font-medium leading-loose break-words whitespace-pre-line">
+                <div class="grow min-w-0">
+                  {(r.prices_after || r.keyword_hits) && (
+                    <div class="flex flex-wrap gap-2 mb-4">
+                      <PriceBadge before={r.prices_before ?? null} after={r.prices_after ?? null} />
+                      <KeywordBadge json={r.keyword_hits ?? null} />
+                    </div>
+                  )}
+                <div class="text-sm text-slate-300 font-medium leading-loose break-words whitespace-pre-line">
                   {r.ai_summary?.trim() ? (
                     r.ai_summary
                   ) : (
-                    <p class="text-slate-500 italic py-8 text-center">このプランではAIサマリーは生成されません。下の差分ハイライトをご確認ください。</p>
+                    <p class="text-slate-500 italic py-8 text-center">AIサマリーはありません。下の差分ハイライトをご確認ください。</p>
                   )}
+                </div>
                 </div>
               </div>
             </div>
 
             {shot && (
               <div class="mb-8 bg-[#0f1423] rounded-3xl border border-slate-800 shadow-2xl overflow-hidden">
-                <div class="bg-slate-900/90 px-6 py-4 border-b border-slate-800">
+                <div class="bg-slate-900/90 px-6 py-4 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <h2 class="text-sm font-bold text-slate-200 flex items-center gap-2">
                     <Icon name="camera" class="w-4 h-4 text-emerald-400" />
-                    ビジュアル・アーカイブ（変更検知時のスナップショット）
+                    {before ? 'ビジュアル比較（変更前 / 変更後）' : 'ビジュアル・アーカイブ（変更検知時のスナップショット）'}
                   </h2>
+                  {before && prevShot && <span class="text-[11px] text-slate-500 font-mono">変更前 {formatJst(prevShot.detected_at, true)} → 変更後 {formatJst(r.detected_at, true)}</span>}
                 </div>
-                <div class="p-6 bg-slate-950/50">
-                  <a href={shot} target="_blank" class="block rounded-xl overflow-hidden border border-slate-800 max-h-[400px] overflow-y-auto">
-                    <img src={shot} alt="変更検知時のスナップショット" loading="lazy" class="w-full h-auto object-cover object-top" />
-                  </a>
+                <div class="p-4 sm:p-6 bg-slate-950/50">
+                  {before ? (
+                    <div>
+                      <div class="relative rounded-xl overflow-hidden border border-slate-800 select-none" data-compare style="--pos:50%">
+                        <img src={before} alt="変更前のスナップショット" loading="lazy" class="block w-full h-auto" />
+                        <img src={shot} alt="変更後のスナップショット" loading="lazy" class="absolute inset-0 w-full h-full object-cover object-top" style="clip-path: inset(0 0 0 var(--pos))" />
+                        <div class="absolute inset-y-0 w-0.5 bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] pointer-events-none" style="left: var(--pos)"></div>
+                        <span class="absolute top-2 left-2 text-[10px] font-bold bg-slate-950/80 text-slate-200 px-2 py-0.5 rounded">変更前</span>
+                        <span class="absolute top-2 right-2 text-[10px] font-bold bg-emerald-500 text-slate-950 px-2 py-0.5 rounded">変更後</span>
+                      </div>
+                      <input type="range" min="0" max="100" value="50" data-compare-range aria-label="変更前と変更後の表示位置" class="no-print w-full mt-3 accent-emerald-500" />
+                      <p class="no-print text-[11px] text-slate-500 text-center">スライダーを左右に動かして変更前後を見比べられます</p>
+                    </div>
+                  ) : (
+                    <a href={shot} target="_blank" class="block rounded-xl overflow-hidden border border-slate-800 max-h-[400px] overflow-y-auto">
+                      <img src={shot} alt="変更検知時のスナップショット" loading="lazy" class="w-full h-auto object-cover object-top" />
+                    </a>
+                  )}
                 </div>
               </div>
             )}

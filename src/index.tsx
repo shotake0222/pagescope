@@ -7,12 +7,18 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from './env';
 import { hashIterations, sameOriginOnly } from './lib/auth';
 import { runScheduledPatrol } from './lib/patrol';
+import { runWeeklyReports } from './lib/weekly';
 import { ensureSchema, schemaStatus } from './lib/schema';
 import { randomHex } from './lib/util';
 import { adminRoutes } from './routes/admin';
 import { appRoutes } from './routes/app';
+import { reportRoutes } from './routes/reports';
+import { targetRoutes } from './routes/targets';
 import { publicRoutes } from './routes/public';
 import { MessagePage } from './views/misc';
+
+// wrangler.jsonc の triggers.crons と一致させること（エントリーファイルからは handler 以外を export できない）
+const WEEKLY_CRON = '0 0 * * 1';
 
 const app = new Hono<AppEnv>();
 
@@ -27,6 +33,7 @@ app.use('*', async (c, next) => {
 
 // 稼働確認（テーブルの有無・必須設定の登録状況。値そのものは返さない）
 app.get('/healthz', async (c) => {
+  await ensureSchema(c.env).catch(() => undefined);
   const db = await schemaStatus(c.env);
   return c.json(
     {
@@ -34,6 +41,7 @@ app.get('/healthz', async (c) => {
       database: db.ok ? 'ok' : db.error ? `接続エラー: ${db.error}` : `テーブル未作成: ${db.missing.join(', ')}`,
       admin_configured: !!c.env.ADMIN_USER && !!c.env.ADMIN_PASSWORD,
       gemini_configured: !!c.env.GEMINI_API_KEY,
+      mail_configured: !!c.env.RESEND_API_KEY,
       password_hash_iterations: hashIterations(c.env),
     },
     db.ok ? 200 : 503,
@@ -49,6 +57,8 @@ app.use('*', sameOriginOnly);
 
 app.route('/', publicRoutes);
 app.route('/', appRoutes);
+app.route('/', targetRoutes);
+app.route('/', reportRoutes);
 app.route('/', adminRoutes);
 
 app.notFound((c) => c.html(<MessagePage title="ページが見つかりません" body="URLが間違っているか、ページが移動した可能性があります。" />, 404));
@@ -70,7 +80,9 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
     return app.fetch(request, env, ctx);
   },
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(ensureSchema(env).then(() => runScheduledPatrol(env)));
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    // 毎週月曜 0:00 UTC（= 9:00 JST）は週次AIレポート、それ以外は自動パトロール
+    const job: (env: Env) => Promise<unknown> = event.cron === WEEKLY_CRON ? runWeeklyReports : runScheduledPatrol;
+    ctx.waitUntil(ensureSchema(env).then(() => job(env)));
   },
 } satisfies ExportedHandler<Env>;

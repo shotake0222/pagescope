@@ -54,6 +54,64 @@
     });
   });
 
+  // 抽出テスト（どの文字が監視されるかを登録前に確認）
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  document.querySelectorAll('[data-preview-form]').forEach((form) => {
+    const btn = form.querySelector('[data-preview-run]');
+    const out = form.querySelector('[data-preview-output]');
+    if (!btn || !out) return;
+    btn.addEventListener('click', async () => {
+      const url = (form.querySelector('[data-preview-url]') || {}).value || '';
+      const selector = (form.querySelector('[data-preview-selector]') || {}).value || '';
+      const rules = (form.querySelector('[data-preview-rules]') || {}).value || '';
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'ページを取得しています…';
+      out.className = 'mt-1';
+      out.replaceChildren(el('p', 'text-[11px] text-slate-500', '取得中…（最大20秒ほどかかります）'));
+      try {
+        const res = await fetch('/api/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ url: url, selector: selector, ignore_rules: rules }),
+        });
+        if (res.status === 401) {
+          location.href = '/login';
+          return;
+        }
+        const d = await res.json();
+        const box = el('div', 'rounded-xl border p-3 space-y-2 ' + (d.ok ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/10'));
+        if (!d.ok) {
+          box.appendChild(el('p', 'text-[11px] font-bold text-red-300', '⚠ ' + (d.error || '取得に失敗しました')));
+        } else if (d.empty) {
+          box.appendChild(el('p', 'text-[11px] font-bold text-amber-300', '要素は見つかりましたが、テキストがありません（JavaScriptで描画されるページの可能性があります）。'));
+        } else {
+          box.appendChild(
+            el('p', 'text-[11px] font-bold text-emerald-300', '✓ 監視エリア「' + d.selector + '」から ' + d.lines + '行・' + d.length.toLocaleString() + '文字を取得しました' + (d.excluded > 0 ? '（除外ルールで ' + d.excluded + '行を除外）' : '')),
+          );
+          if (d.prices && d.prices.length) {
+            const wrap = el('div', 'flex flex-wrap gap-1');
+            wrap.appendChild(el('span', 'text-[10px] text-slate-400 mr-1', '検出した価格:'));
+            d.prices.forEach((p) => wrap.appendChild(el('span', 'text-[10px] font-mono bg-slate-900 border border-slate-700 text-slate-200 px-1.5 rounded', p.value.toLocaleString() + '円')));
+            box.appendChild(wrap);
+          }
+          box.appendChild(el('pre', 'text-[11px] text-slate-300 bg-slate-950 border border-slate-800 rounded-lg p-2.5 max-h-60 overflow-auto whitespace-pre-wrap break-all font-sans leading-relaxed', d.text + (d.truncated ? '\n…（以下省略）' : '')));
+        }
+        out.replaceChildren(box);
+      } catch (e) {
+        out.replaceChildren(el('p', 'text-[11px] text-red-300', '通信エラーが発生しました。'));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
+    });
+  });
+
   async function patrolOne(id) {
     const res = await fetch('/api/patrol/' + id, { method: 'POST', headers: { Accept: 'application/json' } });
     if (res.status === 401) {

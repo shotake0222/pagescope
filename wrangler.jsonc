@@ -31,17 +31,13 @@
 		{
 			"binding": "SCREENSHOTS",
 			"bucket_name": "pagescope-screenshots"
-		},
-		{
-			"bucket_name": "pagescope-screenshots",
-			"binding": "pagescope_screenshots",
-			"remote": true
 		}
 	],
-	// 自動パトロール（10分ごとに「期限が来た監視対象」だけを処理）
+	// 自動パトロール（10分ごとに「期限が来た監視対象」だけを処理）と、週次AIレポート（毎週月曜 9:00 JST）
 	"triggers": {
 		"crons": [
-			"*/10 * * * *"
+			"*/10 * * * *",
+			"0 0 * * 1"
 		]
 	},
 	"vars": {
@@ -49,11 +45,18 @@
 		"GEMINI_MODEL": "gemini-2.5-flash",
 		// 1回の自動パトロールで処理する最大件数（Gemini の無料枠レート制限対策）
 		"PATROL_BATCH_SIZE": "15",
-		// "true" にすると /signup から誰でも無料登録できます（現行と同じく運営発行のみなら "false"）
-		"ALLOW_SIGNUP": "true",
-    "PASSWORD_HASH_ITERATIONS": "20000",
+		// パスワードハッシュの強度。Workers 無料プランは 20000、Workers Paid プランなら 100000 を推奨（README 参照）
+		"PASSWORD_HASH_ITERATIONS": "20000",
 		"MAIL_FROM": "PageScope <noreply@pagescope.online>",
-		"FORMSPREE_ID": "xgaedrrr"
+		"FORMSPREE_ID": "xgaedrrr",
+		// 運営者情報（利用規約・プライバシーポリシー・特商法表記に表示）
+		// OPERATOR_NAME を入れると「特定商取引法に基づく表記」ページが公開されます。
+		// 空欄の項目は「請求があった場合には遅滞なく開示いたします」と表示されます。
+		"OPERATOR_NAME": "",
+		"OPERATOR_REPRESENTATIVE": "",
+		"OPERATOR_ADDRESS": "",
+		"OPERATOR_PHONE": "",
+		"OPERATOR_EMAIL": ""
 	},
 	"observability": {
 		"enabled": true
@@ -63,5 +66,5 @@
 	//   ADMIN_USER          … 管理画面ID（必須）
 	//   ADMIN_PASSWORD      … 管理画面パスワード（必須・12文字以上推奨）
 	//   PAGESPEED_API_KEY   … スクリーンショット用（任意・推奨）
-	//   RESEND_API_KEY      … パスワード再設定メール送信用（任意）
+	//   RESEND_API_KEY      … メール送信用（変更通知・週次レポート・パスワード再設定。任意）
 }

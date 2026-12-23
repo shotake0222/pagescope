@@ -10,13 +10,14 @@ export interface Plan {
   id: PlanId;
   label: string;
   price: string; // 表示用（税別・月額）
+  monthly: number; // 円（税別・月額。管理画面の売上見込みに使用）
   maxTargets: number;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  start: { id: 'start', label: 'スタート', price: '¥4,800', maxTargets: 1 },
-  light: { id: 'light', label: 'ライト', price: '¥9,800', maxTargets: 5 },
-  business: { id: 'business', label: 'ビジネス', price: '¥29,800', maxTargets: 30 },
+  start: { id: 'start', label: 'スタート', price: '¥4,800', monthly: 4800, maxTargets: 1 },
+  light: { id: 'light', label: 'ライト', price: '¥9,800', monthly: 9800, maxTargets: 5 },
+  business: { id: 'business', label: 'ビジネス', price: '¥29,800', monthly: 29800, maxTargets: 30 },
 };
 
 export const PLAN_IDS = Object.keys(PLANS) as PlanId[];

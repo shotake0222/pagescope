@@ -9,6 +9,12 @@ export interface Env {
   MAIL_FROM: string;
   FORMSPREE_ID: string;
   PASSWORD_HASH_ITERATIONS?: string;
+  // 運営者情報（利用規約・特商法表記に表示。OPERATOR_NAME が空なら特商法ページは非表示）
+  OPERATOR_NAME?: string;
+  OPERATOR_REPRESENTATIVE?: string;
+  OPERATOR_ADDRESS?: string;
+  OPERATOR_PHONE?: string;
+  OPERATOR_EMAIL?: string;
 
   // secrets
   GEMINI_API_KEY?: string;
@@ -20,6 +26,7 @@ export interface Env {
   // テスト用（通常は未設定）: 外部 API の接続先を差し替える
   GEMINI_API_BASE?: string;
   PAGESPEED_API_BASE?: string;
+  RESEND_API_BASE?: string;
 }
 
 export interface UserRow {
@@ -30,6 +37,12 @@ export interface UserRow {
   admin_memo: string | null;
   slack_webhook_url: string | null; // 旧版の列（未使用）
   created_at: number;
+  company_name: string;
+  notify_mode: 'all' | 'important' | 'off' | string;
+  notify_emails: string;
+  weekly_email: number;
+  contract_until: number | null;
+  last_login_at: number | null;
 }
 
 export interface TargetRow {
@@ -44,6 +57,13 @@ export interface TargetRow {
   last_changed_at: number | null;
   last_error: string | null;
   created_at: number;
+  ignore_rules: string;
+  keywords: string;
+  paused: number;
+  notify: number;
+  public_token: string | null;
+  last_prices: string | null;
+  check_count: number;
 }
 
 export interface HistoryRow {
@@ -60,6 +80,24 @@ export interface HistoryRow {
   added_chars: number;
   removed_chars: number;
   detected_at: number;
+  prices_before: string | null;
+  prices_after: string | null;
+  keyword_hits: string | null;
+  notified_at: number | null;
+}
+
+export interface WeeklyReportRow {
+  id: number;
+  user_id: number;
+  period_start: number;
+  period_end: number;
+  change_count: number;
+  headline: string;
+  summary: string;
+  highlights: string | null;
+  actions: string | null;
+  share_token: string;
+  created_at: number;
 }
 
 export type AppEnv = {

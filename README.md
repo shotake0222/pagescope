@@ -118,8 +118,10 @@ npm run dev                      # http://localhost:8787
 curl "http://localhost:8787/cdn-cgi/handler/scheduled"
 ```
 
-外部 API に繋がない環境でテストする場合は、`.dev.vars` に `GEMINI_API_BASE` / `PAGESPEED_API_BASE` を書くと
-Gemini・PageSpeed の接続先をモックサーバーに差し替えられます（本番では設定不要）。
+外部 API に繋がない環境でテストする場合は、`.dev.vars` に `GEMINI_API_BASE` / `PAGESPEED_API_BASE` / `RESEND_API_BASE` を書くと
+Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替えられます（本番では設定不要）。
+
+週次レポートの Cron は `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=0+0+*+*+1"` で手動発火できます。
 
 ---
 
@@ -151,6 +153,19 @@ Gemini・PageSpeed の接続先をモックサーバーに差し替えられま�
 - 監視対象の削除時にスクリーンショットも R2 から削除
 - アカウントは運営が `/admin` で発行（LP からのセルフ登録はなし）
 
+**販売向けアップグレード（2026-12）**
+- 価格の自動トラッキング：監視エリア内の「○○円」「¥○○」「○万円」を読み取り、値上げ・値下げを必ず重要度「高」で扱う。詳細ページに価格推移グラフ
+- キーワードアラート（出現・消滅）、除外ルール（日付・在庫数などのノイズ行を比較から外す。正規表現可）
+- 登録前の抽出テスト（実際に監視される文字と価格をその場で確認）
+- メール通知（重要のみ／すべて／なし、追加5宛先、テスト送信）※ `RESEND_API_KEY` が必要
+- 週次AIレポート（毎週月曜 9:00 JST に自動作成・メール送付、今すぐ作成、ログイン不要の URL）
+- 監視対象の詳細ページ（変更頻度グラフ、一時停止、CSV 出力、設定変更で基準を取り直し）
+- クライアント共有ページ（`/r/<トークン>`、会社名入り、公開停止可）
+- 変更レポートにスクリーンショットの前後比較スライダー、価格・キーワードのバッジ
+- 管理画面：月額売上見込み、契約期限と期限切れ間近の一覧、取得エラー一覧、最終ログイン・直近の利用状況
+- 契約期限の案内バナー、利用規約・プライバシーポリシー・特商法表記のひな形
+- DB 追加分は `migrations/0002_upgrade.sql`（未適用なら最初のアクセスでも自動適用）
+
 ## 設定値（`wrangler.jsonc` の `vars`）
 
 | 名前 | 既定値 | 内容 |
@@ -159,7 +174,8 @@ Gemini・PageSpeed の接続先をモックサーバーに差し替えられま�
 | `GEMINI_MODEL` | `gemini-2.5-flash` | 使用する Gemini モデル |
 | `PATROL_BATCH_SIZE` | `15` | 1回の自動パトロールで処理する最大件数 |
 | `PASSWORD_HASH_ITERATIONS` | `20000` | パスワードハッシュの強度。Workers Paid なら `100000` 推奨 |
-| `MAIL_FROM` | `PageScope <noreply@pagescope.online>` | パスワード再設定メールの送信元（Resend で認証したドメイン） |
+| `MAIL_FROM` | `PageScope <noreply@pagescope.online>` | 通知・週次レポート・パスワード再設定メールの送信元（Resend で認証したドメイン） |
 | `FORMSPREE_ID` | `xgaedrrr` | LP のお問い合わせフォーム送信先 |
+| `OPERATOR_NAME` ほか `OPERATOR_*` | 空 | 特定商取引法に基づく表記。`OPERATOR_NAME` を入れると `/tokushoho` が公開される |
 
 プランの料金・監視上限、全プラン共通のパトロール間隔は `src/lib/plans.ts` で変更できます（LP の料金表にも自動で反映）。

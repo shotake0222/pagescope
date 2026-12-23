@@ -85,13 +85,16 @@ function decode(bytes: Uint8Array, charset: string): string {
   }
 }
 
-export async function fetchPage(url: string): Promise<{ html: string; finalUrl: string }> {
-  let res: Response;
+// 一部のサイトはボット名入りの User-Agent を拒否するため、拒否されたら一般的なブラウザの UA で再試行する
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 PageScope/2.0';
+
+async function request(url: string, ua: string): Promise<Response> {
   try {
-    res = await fetch(url, {
+    return await fetch(url, {
       redirect: 'follow',
       headers: {
-        'User-Agent': USER_AGENT,
+        'User-Agent': ua,
         Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'ja,en;q=0.8',
       },
@@ -100,7 +103,20 @@ export async function fetchPage(url: string): Promise<{ html: string; finalUrl: 
   } catch (e) {
     throw new FetchError(`接続できませんでした（${(e as Error).message}）`);
   }
-  if (!res.ok) throw new FetchError(`HTTP ${res.status} が返されました`);
+}
+
+export async function fetchPage(url: string): Promise<{ html: string; finalUrl: string }> {
+  let res = await request(url, USER_AGENT);
+  if (res.status === 403 || res.status === 429 || res.status === 503) {
+    await res.body?.cancel();
+    res = await request(url, BROWSER_UA);
+  }
+  if (!res.ok) {
+    const hint = res.status === 403 ? '（アクセスが拒否されました。サイト側でボット対策がされている可能性があります）' : res.status === 404 ? '（ページが見つかりません。URLが変わった可能性があります）' : '';
+    throw new FetchError(`HTTP ${res.status} が返されました${hint}`);
+  }
+  const ct = res.headers.get('content-type') ?? '';
+  if (ct && !/html|xml|text\/plain/i.test(ct)) throw new FetchError(`HTMLページではありません（${ct.split(';')[0]}）`);
   const bytes = await readLimited(res);
   const html = decode(bytes, detectCharset(res.headers.get('content-type'), bytes));
   return { html, finalUrl: res.url || url };

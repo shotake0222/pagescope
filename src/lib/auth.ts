@@ -155,12 +155,12 @@ export const sameOriginOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 const RL_WINDOW = 15 * 60;
 const RL_MAX = 10;
 
-export async function rateLimitHit(env: Env, key: string): Promise<boolean> {
+export async function rateLimitHit(env: Env, key: string, max = RL_MAX, windowSec = RL_WINDOW): Promise<boolean> {
   const now = nowSec();
   const row = await env.DB.prepare('SELECT count, window_start FROM login_attempts WHERE key = ?')
     .bind(key)
     .first<{ count: number; window_start: number }>();
-  if (!row || now - row.window_start > RL_WINDOW) {
+  if (!row || now - row.window_start > windowSec) {
     await env.DB.prepare(
       'INSERT INTO login_attempts (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, window_start = excluded.window_start',
     )
@@ -168,7 +168,7 @@ export async function rateLimitHit(env: Env, key: string): Promise<boolean> {
       .run();
     return false;
   }
-  if (row.count >= RL_MAX) return true;
+  if (row.count >= max) return true;
   await env.DB.prepare('UPDATE login_attempts SET count = count + 1 WHERE key = ?').bind(key).run();
   return false;
 }

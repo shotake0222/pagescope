@@ -4,6 +4,7 @@ import { describeInterval, type Plan } from '../lib/plans';
 import { formatJst } from '../lib/util';
 import { AppShell } from './app-shell';
 import { Alert, Icon, jsonForScript } from './layout';
+import { IMPORTANCE, KeywordBadge, parseTags, PriceBadge, Toast } from './parts';
 
 export type TimelineRow = HistoryRow & { target_name: string; target_url: string };
 
@@ -17,22 +18,6 @@ const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string;
   delete: { kind: 'error', title: 'データベース削除エラー', body: '紐づくデータの削除に失敗しました。' },
 };
 
-const IMPORTANCE: Record<string, { label: string; cls: string }> = {
-  high: { label: '重要度: 高', cls: 'border-red-900/50 bg-red-500/10 text-red-400' },
-  medium: { label: '重要度: 中', cls: 'border-amber-900/50 bg-amber-500/10 text-amber-400' },
-  low: { label: '重要度: 低', cls: 'border-slate-700 bg-slate-900 text-slate-400' },
-  none: { label: '変更軽微', cls: 'border-slate-800 bg-slate-900 text-slate-500' },
-};
-
-export function parseTags(json: string | null): string[] {
-  try {
-    const v = JSON.parse(json ?? '[]');
-    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 export const DashboardPage: FC<{
   email: string;
   plan: Plan;
@@ -45,13 +30,17 @@ export const DashboardPage: FC<{
   filterId: number | null;
   flash?: string;
   appUrl: string;
+  contractUntil: number | null;
+  weekChanges: number;
+  importance: string | null;
+  latestWeekly: { headline: string; share_token: string; created_at: number; change_count: number } | null;
 }> = (p) => {
   const count = p.targets.length;
   const full = count >= p.plan.maxTargets;
   const totalPages = Math.max(1, Math.ceil(p.totalHistories / p.perPage));
   const offset = (p.page - 1) * p.perPage;
   const flash = p.flash ? FLASH[p.flash] : undefined;
-  const filterParam = p.filterId ? `&filter_id=${p.filterId}` : '';
+  const filterParam = `${p.filterId ? `&filter_id=${p.filterId}` : ''}${p.importance ? `&imp=${p.importance}` : ''}`;
   const erroring = p.targets.filter((t) => t.last_error).length;
 
   return (
@@ -59,6 +48,7 @@ export const DashboardPage: FC<{
       title="Dashboard"
       email={p.email}
       active="dashboard"
+      contractUntil={p.contractUntil}
       actions={
         <button
           id="patrol-btn"
@@ -82,18 +72,8 @@ export const DashboardPage: FC<{
                 自動パトロールは{describeInterval()}実行されます
               </span>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800/50 border border-slate-700/50 text-[10px] text-slate-300 font-medium">
-                <Icon name="info" class="w-3.5 h-3.5 text-amber-400" />
-                変更が検知されなかった場合、タイムラインは更新されません
-              </span>
-            </div>
-            <div class="mt-2 flex flex-wrap items-center gap-2">
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-red-500/10 border border-red-500/20 text-[10px] text-red-300 font-medium">
-                <Icon name="warn" class="w-3.5 h-3.5 text-red-400" />
-                AIサマリーは、APIの混雑状況等により一時的にエラーとなる場合があります
-              </span>
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800/50 border border-slate-700/50 text-[10px] text-slate-300 font-medium">
                 <Icon name="eye" class="w-3.5 h-3.5 text-indigo-400" />
-                「特筆すべき変更はありません」と表示された場合も、念のため差分を目視でご確認ください
+                AIの判定に関わらず、気になる変更は差分を目視でご確認ください
               </span>
             </div>
           </div>
@@ -107,11 +87,12 @@ export const DashboardPage: FC<{
       </div>
 
       <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 pb-12 relative z-20">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <Stat icon="eye" tone="blue" label="監視中のLP数" value={String(count)} unit={`/ ${p.plan.maxTargets} slots`} />
-          <Stat icon="check" tone="emerald" label="トータル検知数" value={String(p.totalAlerts)} unit="reports" />
-          <div class="bg-slate-900 rounded-2xl p-5 shadow-xl border border-slate-800/80 flex items-center gap-4">
-            <div class={`w-12 h-12 rounded-xl flex items-center justify-center border ${erroring ? 'bg-red-500/10 text-red-400 border-red-500/10' : 'bg-amber-500/10 text-amber-400 border-amber-500/10'}`}>
+          <Stat icon="bell" tone="emerald" label="直近7日の変更" value={String(p.weekChanges)} unit="件" />
+          <Stat icon="check" tone="emerald" label="トータル検知数" value={String(p.totalAlerts)} unit="件" />
+          <div class="bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xl border border-slate-800/80 flex items-center gap-3 sm:gap-4 min-w-0 col-span-2 lg:col-span-1">
+            <div class={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl flex items-center justify-center border ${erroring ? 'bg-red-500/10 text-red-400 border-red-500/10' : 'bg-amber-500/10 text-amber-400 border-amber-500/10'}`}>
               <Icon name="bolt" class="w-6 h-6" />
             </div>
             <div>
@@ -138,15 +119,23 @@ export const DashboardPage: FC<{
                 <Icon name="plus" class="w-4 h-4 text-emerald-400" />
                 新規パトロールLP登録
               </h2>
-              <form method="post" action="/dashboard/targets" class="space-y-4">
+              <form method="post" action="/dashboard/targets" class="space-y-4" data-preview-form>
                 <Field label="識別名称 / クライアント名" name="target_name" placeholder="例：A社 リスティング用夏キャンペーンLP" required maxlength={120} />
-                <Field label="ターゲットURL" name="target_url" type="url" placeholder="https://example.com/campaign/lp" required />
+                <Field label="ターゲットURL" name="target_url" type="url" placeholder="https://example.com/campaign/lp" required data="url" />
                 <div>
-                  <Field label="特定エリア抽出 (CSSセレクタ)" name="selector" placeholder="例：.price-box や #main-catchcopy" maxlength={200} />
+                  <Field label="特定エリア抽出 (CSSセレクタ)" name="selector" placeholder="例：.price-box や #main-catchcopy" maxlength={200} data="selector" />
                   <p class="text-[9px] text-slate-500 mt-1.5 leading-normal">
                     💡 空欄時はページ全体を監視。クラスは「.」、IDは「#」を先頭に。「main h2」「.a, .b」のような指定も可能です。
                   </p>
                 </div>
+                <button
+                  type="button"
+                  data-preview-run
+                  class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2 px-4 rounded-xl transition text-xs border border-slate-700"
+                >
+                  登録前に抽出テスト（どの文字を監視するか確認）
+                </button>
+                <div data-preview-output class="hidden"></div>
                 <button
                   type="submit"
                   disabled={full}
@@ -170,11 +159,13 @@ export const DashboardPage: FC<{
               </div>
               <div class="space-y-3 max-h-[520px] overflow-y-auto pr-1">
                 {p.targets.length === 0 ? (
-                  <div class="text-center py-12">
-                    <div class="w-10 h-10 bg-slate-950 rounded-xl flex items-center justify-center mx-auto mb-3 border border-slate-800">
-                      <Icon name="link" class="w-5 h-5 text-slate-600" />
-                    </div>
-                    <p class="text-xs text-slate-500 font-medium">現在登録中の監視URLはありません</p>
+                  <div class="py-4">
+                    <p class="text-xs font-bold text-slate-300 mb-3">はじめての方へ：3ステップで監視を開始</p>
+                    <ol class="space-y-2.5 text-[11px] text-slate-400 leading-relaxed">
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">1</span>上のフォームに競合LPのURLを入力し、「抽出テスト」で監視される文字を確認</li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">2</span>「監視パトロールを展開」で登録し、右上の「即時パトロール実行」で初回データを保存</li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">3</span>LP名をクリックして、キーワードアラートや除外ルールを設定（任意）</li>
+                    </ol>
                   </div>
                 ) : (
                   p.targets.map((t) => <TargetCard t={t} />)
@@ -191,7 +182,16 @@ export const DashboardPage: FC<{
                   <Icon name="bell" class="w-4 h-4 text-red-500" />
                   サイレント修正タイムライン
                 </h2>
-                <form method="get" action="/dashboard" class="w-full sm:w-auto">
+                <form method="get" action="/dashboard" class="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
+                  <select
+                    name="imp"
+                    data-autosubmit
+                    class="w-full sm:w-auto bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
+                  >
+                    <option value="">すべての重要度</option>
+                    <option value="high" selected={p.importance === 'high'}>重要度: 高のみ</option>
+                    <option value="important" selected={p.importance === 'important'}>重要度: 中以上</option>
+                  </select>
                   <select
                     name="filter_id"
                     data-autosubmit
@@ -210,6 +210,13 @@ export const DashboardPage: FC<{
                 </form>
               </div>
 
+              {p.latestWeekly && (
+                <a href={`/weekly/${p.latestWeekly.share_token}`} class="mb-5 block bg-gradient-to-r from-indigo-950/60 to-slate-900 border border-indigo-500/20 rounded-xl p-4 hover:border-indigo-400/40 transition">
+                  <p class="text-[10px] font-bold text-indigo-300 uppercase tracking-wider">最新の週次AIレポート · {formatJst(p.latestWeekly.created_at).slice(0, 10)}</p>
+                  <p class="text-sm font-bold text-white mt-1">{p.latestWeekly.headline}</p>
+                  <p class="text-[11px] text-slate-400 mt-1">変更 {p.latestWeekly.change_count} 件のまとめを読む →</p>
+                </a>
+              )}
               <div class="relative grow overflow-y-auto pr-2 max-h-[900px]">
                 {p.histories.length === 0 ? (
                   <div class="text-center py-16 px-4 border-2 border-dashed border-slate-800 rounded-2xl bg-slate-950/30 mt-4">
@@ -253,16 +260,7 @@ export const DashboardPage: FC<{
         </div>
       </main>
 
-      <div
-        id="toast"
-        class="fixed bottom-5 right-5 translate-y-full opacity-0 transition-all duration-300 z-50 flex items-center gap-3 bg-slate-900 border border-slate-800 text-white px-5 py-3.5 rounded-xl shadow-2xl pointer-events-none max-w-sm"
-      >
-        <div id="toast-icon" class="w-7 h-7 rounded-full flex items-center justify-center border shrink-0"></div>
-        <div>
-          <p id="toast-title" class="text-xs font-bold text-slate-200"></p>
-          <p id="toast-desc" class="text-[10px] text-slate-500 mt-0.5"></p>
-        </div>
-      </div>
+      <Toast />
 
       <script type="application/json" id="dashboard-data"
         dangerouslySetInnerHTML={{ __html: jsonForScript({ targets: p.targets.map((t) => ({ id: t.id, name: t.target_name })) }) }}
@@ -272,9 +270,9 @@ export const DashboardPage: FC<{
   );
 };
 
-const Stat: FC<{ icon: 'eye' | 'check'; tone: 'blue' | 'emerald'; label: string; value: string; unit: string }> = (p) => (
-  <div class="bg-slate-900 rounded-2xl p-5 shadow-xl border border-slate-800/80 flex items-center gap-4">
-    <div class={`w-12 h-12 rounded-xl flex items-center justify-center border ${p.tone === 'blue' ? 'bg-blue-500/10 text-blue-400 border-blue-500/10' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/10'}`}>
+const Stat: FC<{ icon: 'eye' | 'check' | 'bell'; tone: 'blue' | 'emerald'; label: string; value: string; unit: string }> = (p) => (
+  <div class="bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xl border border-slate-800/80 flex items-center gap-3 sm:gap-4 min-w-0">
+    <div class={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl flex items-center justify-center border ${p.tone === 'blue' ? 'bg-blue-500/10 text-blue-400 border-blue-500/10' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/10'}`}>
       <Icon name={p.icon} class="w-6 h-6" />
     </div>
     <div>
@@ -286,7 +284,7 @@ const Stat: FC<{ icon: 'eye' | 'check'; tone: 'blue' | 'emerald'; label: string;
   </div>
 );
 
-const Field: FC<{ label: string; name: string; type?: string; placeholder?: string; required?: boolean; maxlength?: number }> = (p) => (
+const Field: FC<{ label: string; name: string; type?: string; placeholder?: string; required?: boolean; maxlength?: number; data?: 'url' | 'selector' }> = (p) => (
   <div>
     <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5" for={`f-${p.name}`}>
       {p.label}
@@ -298,6 +296,8 @@ const Field: FC<{ label: string; name: string; type?: string; placeholder?: stri
       required={p.required}
       maxlength={p.maxlength}
       placeholder={p.placeholder}
+      data-preview-url={p.data === 'url' ? '' : undefined}
+      data-preview-selector={p.data === 'selector' ? '' : undefined}
       class="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-xs text-slate-100 transition"
     />
   </div>
@@ -306,7 +306,7 @@ const Field: FC<{ label: string; name: string; type?: string; placeholder?: stri
 const TargetCard: FC<{ t: TargetRow }> = ({ t }) => (
   <div class="p-3.5 bg-slate-950 hover:bg-slate-900/60 rounded-xl border border-slate-800/60 transition-colors relative" data-target-id={String(t.id)}>
     <div class="flex justify-between items-start gap-2 pr-16">
-      <div class="font-bold text-slate-200 text-xs truncate">{t.target_name}</div>
+      <a href={`/targets/${t.id}`} class="font-bold text-slate-200 hover:text-emerald-300 text-xs truncate underline decoration-slate-700 underline-offset-4">{t.target_name}</a>
       <span class="relative flex h-1.5 w-1.5 mt-1 shrink-0">
         {!t.last_error && <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>}
         <span class={`relative inline-flex rounded-full h-1.5 w-1.5 ${t.last_error ? 'bg-red-500' : 'bg-emerald-500'}`}></span>
@@ -330,6 +330,14 @@ const TargetCard: FC<{ t: TargetRow }> = ({ t }) => (
     <a href={t.target_url} target="_blank" rel="noopener noreferrer" class="text-[11px] text-slate-500 hover:text-emerald-400 truncate block mt-1 transition-colors pr-6 font-mono">
       {t.target_url}
     </a>
+    {(t.paused || t.keywords || t.ignore_rules || t.public_token) && (
+      <div class="flex flex-wrap gap-1 mt-2">
+        {!!t.paused && <span class="text-[9px] font-bold text-slate-300 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded">一時停止中</span>}
+        {t.keywords && <span class="text-[9px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded">キーワード監視</span>}
+        {t.ignore_rules && <span class="text-[9px] font-bold text-slate-400 bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded">除外ルール</span>}
+        {t.public_token && <span class="text-[9px] font-bold text-sky-300 bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 rounded">共有中</span>}
+      </div>
+    )}
     {t.last_error && (
       <p class="mt-2 text-[10px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-lg px-2 py-1 leading-relaxed">⚠ {t.last_error}</p>
     )}
@@ -374,13 +382,15 @@ const TimelineItem: FC<{ h: TimelineRow; appUrl: string }> = ({ h, appUrl }) => 
                 {baseline ? 'Start Watch' : 'Diff Detected'}
               </span>
               {imp && <span class={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border ${imp.cls}`}>{imp.label}</span>}
+              {!baseline && <PriceBadge before={h.prices_before} after={h.prices_after} />}
+              {!baseline && <KeywordBadge json={h.keyword_hits} />}
               {!baseline && (h.added_chars > 0 || h.removed_chars > 0) && (
                 <span class="text-[9px] font-mono text-slate-500">
                   <span class="text-emerald-400">+{h.added_chars}</span> / <span class="text-red-400">-{h.removed_chars}</span> 文字
                 </span>
               )}
             </div>
-            <h3 class="text-sm font-bold text-slate-100">{h.target_name}</h3>
+            <a href={`/targets/${h.target_id}`} class="text-sm font-bold text-slate-100 hover:text-emerald-300">{h.target_name}</a>
           </div>
           <div class="text-[10px] font-mono font-bold text-slate-400 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-lg shrink-0 self-start">
             {formatJst(h.detected_at)}
