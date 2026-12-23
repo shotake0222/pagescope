@@ -121,7 +121,7 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled"
 外部 API に繋がない環境でテストする場合は、`.dev.vars` に `GEMINI_API_BASE` / `PAGESPEED_API_BASE` / `RESEND_API_BASE` を書くと
 Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替えられます（本番では設定不要）。
 
-週次レポートの Cron は `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=0+0+*+*+1"` で手動発火できます。
+週次レポートは 10分ごとの Cron の中で月曜 9:00 JST 以降に作成されます。ローカルでは `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*&time=1798419600000"`（月曜 10:00 JST）で確認できます。
 
 ---
 
@@ -158,7 +158,7 @@ Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替え�
 - キーワードアラート（出現・消滅）、除外ルール（日付・在庫数などのノイズ行を比較から外す。正規表現可）
 - 登録前の抽出テスト（実際に監視される文字と価格をその場で確認）
 - メール通知（重要のみ／すべて／なし、追加5宛先、テスト送信）※ `RESEND_API_KEY` が必要
-- 週次AIレポート（毎週月曜 9:00 JST に自動作成・メール送付、今すぐ作成、ログイン不要の URL）
+- 週次AIレポート（毎週月曜 9:00 JST 以降に自動作成・メール送付、今すぐ作成、ログイン不要の URL）
 - 監視対象の詳細ページ（変更頻度グラフ、一時停止、CSV 出力、設定変更で基準を取り直し）
 - クライアント共有ページ（`/r/<トークン>`、会社名入り、公開停止可）
 - 変更レポートにスクリーンショットの前後比較スライダー、価格・キーワードのバッジ

@@ -107,14 +107,15 @@ export async function createWeeklyReport(env: Env, user: Pick<UserRow, 'id' | 'e
 }
 
 /** Cron（毎週月曜）から呼ばれる。同じ週に作成済みのユーザーはスキップ */
-export async function runWeeklyReports(env: Env): Promise<number> {
+export async function runWeeklyReports(env: Env, limit = 50): Promise<number> {
   const now = nowSec();
   const { results: users } = await env.DB.prepare(
     `SELECT u.id, u.email, u.notify_emails, u.weekly_email FROM users u
      WHERE EXISTS (SELECT 1 FROM watch_targets t WHERE t.user_id = u.id)
-       AND NOT EXISTS (SELECT 1 FROM weekly_reports w WHERE w.user_id = u.id AND w.created_at > ?)`,
+       AND NOT EXISTS (SELECT 1 FROM weekly_reports w WHERE w.user_id = u.id AND w.created_at > ?)
+     ORDER BY u.id LIMIT ?`,
   )
-    .bind(now - 6 * 86400)
+    .bind(now - 6 * 86400, limit)
     .all<Pick<UserRow, 'id' | 'email' | 'notify_emails' | 'weekly_email'>>();
   let n = 0;
   for (const u of users) {
@@ -124,6 +125,6 @@ export async function runWeeklyReports(env: Env): Promise<number> {
       console.error(`[weekly] user #${u.id} 失敗:`, e);
     }
   }
-  console.log(`[weekly] ${n} 件の週次レポートを作成しました`);
+  if (users.length) console.log(`[weekly] ${n} 件の週次レポートを作成しました`);
   return n;
 }

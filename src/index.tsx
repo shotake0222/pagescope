@@ -18,7 +18,16 @@ import { publicRoutes } from './routes/public';
 import { MessagePage } from './views/misc';
 
 // wrangler.jsonc の triggers.crons と一致させること（エントリーファイルからは handler 以外を export できない）
-const WEEKLY_CRON = '0 0 * * 1';
+/**
+ * 週次AIレポートは専用の Cron を使わず、10分ごとの自動パトロールに相乗りする
+ * （Workers 無料プランは Cron Trigger がアカウント全体で5個までのため）。
+ * 月曜 9:00〜23:59（JST）の各回で、まだ今週分がないユーザーを少しずつ処理する。
+ */
+const WEEKLY_BATCH = 5;
+function isWeeklyWindow(scheduledTimeMs: number): boolean {
+  const jst = new Date(scheduledTimeMs + 9 * 3600 * 1000);
+  return jst.getUTCDay() === 1 && jst.getUTCHours() >= 9;
+}
 
 const app = new Hono<AppEnv>();
 
@@ -81,8 +90,12 @@ export default {
     return app.fetch(request, env, ctx);
   },
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
-    // 毎週月曜 0:00 UTC（= 9:00 JST）は週次AIレポート、それ以外は自動パトロール
-    const job: (env: Env) => Promise<unknown> = event.cron === WEEKLY_CRON ? runWeeklyReports : runScheduledPatrol;
-    ctx.waitUntil(ensureSchema(env).then(() => job(env)));
+    const weekly = isWeeklyWindow(event.scheduledTime);
+    ctx.waitUntil(
+      ensureSchema(env).then(async () => {
+        await runScheduledPatrol(env);
+        if (weekly) await runWeeklyReports(env, WEEKLY_BATCH);
+      }),
+    );
   },
 } satisfies ExportedHandler<Env>;
