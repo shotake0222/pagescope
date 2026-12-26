@@ -1,5 +1,5 @@
 /**
- * LP。ターゲットは美容・健康食品・クリニック案件を扱う広告代理店。
+ * LP。LPで集客する事業者と、それを支える制作会社・広告代理店の両方に向ける（どちらかに寄せすぎない）。
  * 見た目は「校正紙と赤字」。競合LPに入った変更を赤字で示し、それが報告書になる、という製品の中身をそのまま見せる。
  */
 import type { Child, FC } from 'hono/jsx';
@@ -7,9 +7,9 @@ import { raw } from 'hono/html';
 import { describeInterval, MAX_MEMBERS, PAGES_PER_DOMAIN, PLAN_IDS, PLANS } from '../lib/plans';
 import { Layout } from './layout';
 
-const TITLE = 'PageScope｜競合LPの監視から、クライアントへの報告書まで';
+const TITLE = 'PageScope｜競合LPの監視から、月次レポートまで';
 const DESC =
-  '広告代理店のためのLP監視ツール。競合LPの価格・訴求・特典の変化を1時間ごとに確認し、訴求の比較表、薬機法・景品表示法の観点での表示チェック、クライアントに提出する月次レポートまで用意します。';
+  'LPで集客する会社と、制作会社・広告代理店のためのLP監視ツール。競合LPの価格・訴求・特典の変化を1時間ごとに確認し、訴求の比較表、薬機法・景品表示法の観点での表示チェック、社内や取引先に出せる月次レポートまで用意します。';
 
 const wrap = 'max-w-6xl mx-auto px-5 sm:px-8';
 const h2 = 'lp-head text-[26px] sm:text-[34px] font-bold leading-[1.4] text-[#17233a]';
@@ -77,10 +77,10 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
               そのまま報告書に。
             </h1>
             <p class="mt-6 text-[16px] leading-[1.95] max-w-[34em]">
-              PageScopeは、広告代理店のためのLP監視ツールです。競合LPを{describeInterval()}確認し、訴求の比較表、表示の確認、クライアントに出す月次レポートまで用意します。
+              PageScopeは、競合LPを{describeInterval()}確認するツールです。価格や訴求の変化を見つけ、自社との比較表、表示の確認、社内や取引先に出せる月次レポートまで用意します。
             </p>
             <div class="mt-8 flex flex-col sm:flex-row gap-3">
-              <a href="#contact" data-plan="sample" class={`${cta} text-center`}>担当案件でサンプルを依頼する</a>
+              <a href="#contact" data-plan="sample" class={`${cta} text-center`}>無料サンプルを依頼する</a>
               <a href="/report/sample" class={`${sub} text-center`}>レポートの見本を見る</a>
             </div>
             <p class="mt-4 text-[13px] leading-relaxed">自社と競合あわせてLP3ページまで。1社1回、無料でお作りします。</p>
@@ -93,16 +93,16 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
         <div class="grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-10 lg:gap-16">
           <div>
             <h2 class={h2}>競合調査に、毎月何時間かかっていますか</h2>
-            <p class="mt-5 leading-[1.95]">競合のLPを開き、前回との違いを探し、画面を撮り、表にまとめ、所感を書く。担当案件の数だけ、毎月くり返す作業です。</p>
+            <p class="mt-5 leading-[1.95]">競合のLPを開き、前回との違いを探し、画面を撮り、表にまとめ、所感を書く。商品や案件の数だけ、毎月くり返す作業です。</p>
             <p class="mt-4 leading-[1.95]">ご自身の数字を入れると、いまの負担が分かります。</p>
           </div>
           <form data-calc class="border border-[#17233a] rounded-lg p-6 sm:p-8" onsubmit="return false">
-            <Slider id="q-clients" label="担当している案件" min={1} max={30} value={6} unit="件" />
-            <Slider id="q-hours" label="1案件あたりの競合調査と資料づくり（月）" min={1} max={12} value={3} unit="時間" />
+            <Slider id="q-clients" label="競合を調べている商品・案件" min={1} max={30} value={3} unit="件" />
+            <Slider id="q-hours" label="1件あたりの競合調査と資料づくり（月）" min={1} max={12} value={3} unit="時間" />
             <Slider id="q-rate" label="担当者の1時間あたりの人件費" min={1500} max={8000} step={500} value={3000} unit="円" />
             <p class="mt-6 pt-5 border-t border-[#cfd6de] leading-relaxed" aria-live="polite">
-              毎月 <strong class="lp-head text-[28px] font-black tabular-nums" data-out-hours>18</strong> 時間、人件費にして
-              <strong class="lp-head text-[28px] font-black tabular-nums ml-1" data-out-yen>54,000</strong> 円
+              毎月 <strong class="lp-head text-[28px] font-black tabular-nums" data-out-hours>9</strong> 時間、人件費にして
+              <strong class="lp-head text-[28px] font-black tabular-nums ml-1" data-out-yen>27,000</strong> 円
             </p>
           </form>
         </div>
@@ -153,7 +153,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
             </ul>
           </Row>
 
-          <Row title="報告書は、御社の名前で出せます" body="変更の一覧、比較表、来月の提案、表示の確認状況を1本にまとめます。毎月1日に先月分ができあがり、総括の書き換えと担当者コメントの追加もできます。ロゴと色も御社のものです。提出物にPageScopeの名前は出ません。">
+          <Row title="社内にも取引先にも出せる、月次レポート" body="変更の一覧、比較表、来月の提案、表示の確認状況を1本にまとめます。毎月1日に先月分ができあがり、総括の書き換えと担当者コメントの追加もできます。会社名・ロゴ・色は自由に設定でき、レポートにPageScopeの名前は出ません。">
             <a href="/report/sample" class="block bg-white border border-[#cfd6de] border-t-[6px] border-t-[#0f766e] p-6 hover:border-[#17233a] hover:border-t-[#0f766e] transition-colors">
               <span class="flex justify-between text-[12px] text-[#4a5870]">
                 <span>サンプル化粧品 様</span>
@@ -167,6 +167,18 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
         </div>
       </section>
 
+      <section class={`${wrap} pt-16 sm:pt-24`}>
+        <h2 class={h2}>こんな場面で使えます</h2>
+        <dl class="mt-8 border-t border-[#17233a]">
+          {USES.map(([who, how]) => (
+            <div class="grid grid-cols-1 md:grid-cols-[18rem_1fr] gap-x-10 gap-y-1.5 py-6 border-b border-[#cfd6de]">
+              <dt class="lp-head font-bold text-[18px] leading-relaxed">{who}</dt>
+              <dd class="leading-[1.9]">{how}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <section class={`${wrap} py-16 sm:py-24`}>
         <h2 class={h2}>契約した月の流れ</h2>
         <ol class="mt-10 border-l-2 border-[#17233a] space-y-8 max-w-3xl">
@@ -174,7 +186,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
             ['登録した日', '自社と競合のURLを入れると、比較表と初回レポートを作れます。監視したいページは、サイトのURLから候補を探せます。'],
             [describeInterval(), '価格・文言・特典の変化を確認します。大事な変更と、新しく見つかった気になる表示はメールでお知らせします。'],
             ['毎週月曜', '1週間分の動きをまとめた週次レポートが届きます。社内の定例会にそのまま使えます。'],
-            ['毎月1日', '案件ごとの提出用レポートができあがります。担当者コメントを足して、URLかPDFで送ります。'],
+            ['毎月1日', '商品や案件ごとの月次レポートができあがります。担当者コメントを足して、URLかPDFで共有できます。'],
           ].map(([when, what]) => (
             <li class="pl-7 relative">
               <span class="absolute -left-[7px] top-2 w-3 h-3 rounded-full bg-[#17233a]" aria-hidden="true"></span>
@@ -204,7 +216,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
                   ['変更に気づく', '見に行ったときだけ', '自動', '対象ページは自動のものが多い', '1時間ごとに自動'],
                   ['訴求の比較', '表を自作', '対象外のものが多い', '対象外', '自動で作成・更新'],
                   ['表示の確認', '担当者の知識しだい', '対象外', '専門家の目視に対応するものもある', 'AIと辞書で候補を抽出'],
-                  ['提出用レポート', '毎月作成', '社内向けの通知が中心', '確認結果の報告', '御社の名前で自動作成'],
+                  ['月次レポート', '毎月作成', '通知が中心', '確認結果の報告', '自動作成・自社ロゴ入り'],
                   ['費用の目安', '担当者の時間', '月0〜1.5万円程度', '月4〜11万円程度', `月${PLANS.start.price}〜${PLANS.business.price}`],
                 ].map(([k, ...v]) => (
                   <tr class="border-b border-[#dde3e9] align-top">
@@ -243,7 +255,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
             })}
           </div>
           <ul class="mt-6 text-[14px] leading-[1.9] space-y-1">
-            <li>1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。クライアントは100件まで登録できます。</li>
+            <li>1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。商品や案件ごとに、100件まで分けて管理できます。</li>
             <li>追加のログインは{MAX_MEMBERS}人まで、追加料金なしで使えます。</li>
             <li>3か月または1年の前払いです。請求書払い（銀行振込）に対応し、入金の確認後にログイン情報をお送りします。</li>
           </ul>
@@ -254,7 +266,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
         <h2 class={h2}>よくある質問</h2>
         <div class="mt-8 max-w-3xl border-t border-[#cfd6de]">
           <Faq q="サンプルレポートでは、何をしてもらえますか">
-            担当案件のLPと競合LP（あわせて3ページまで）のURLをいただければ、比較表と改善案をまとめたレポートをお送りします。1社1回、無料です。その後の契約は、レポートを見てからお決めください。継続して使える無料プランはありません。
+            ご自身のLPと競合LP（あわせて3ページまで）のURLをいただければ、比較表と改善案をまとめたレポートをお送りします。1社1回、無料です。その後の契約は、レポートを見てからお決めください。継続して使える無料プランはありません。
           </Faq>
           <Faq q="表示チェックは、薬機法の専門家の代わりになりますか">
             なりません。辞書とAIで、確認したほうがよい表現の候補を挙げる機能です。見落としもありえますし、違反かどうかの判定はしません。専門家や社内の審査に回す前の一次確認と、公開後の変化を見張る用途でお使いください。
@@ -277,7 +289,7 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
       <section id="contact" class="bg-[#17233a] text-white">
         <div class={`${wrap} py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-[1fr_1.2fr] gap-10 lg:gap-16`}>
           <div>
-            <h2 class="lp-head text-[26px] sm:text-[34px] font-bold leading-[1.4]">担当案件のLPで、試してください</h2>
+            <h2 class="lp-head text-[26px] sm:text-[34px] font-bold leading-[1.4]">いまのLPで、試してください</h2>
             <p class="mt-5 leading-[1.95]">調べたいLPのURLを添えて送ってください。内容を確認し、メールでご連絡します。</p>
             <p class="mt-4 leading-[1.95]">プランのお申し込み、契約の変更、パスワードの再発行も、このフォームで受け付けています。</p>
           </div>
@@ -331,10 +343,17 @@ export const LandingPage: FC<{ appUrl: string; formspreeId: string; loggedIn: bo
 
 const field = 'w-full bg-white text-[#17233a] rounded-md px-4 py-3 text-[15px] leading-relaxed focus:outline-none focus:ring-4 focus:ring-[#5cc3a4]';
 
+const USES: [string, string][] = [
+  ['通販・メーカーの広告担当', '競合の値下げや新しい特典に早く気づき、自社LPの見直しに使えます。アフィリエイトなど提携先のページの表示も、続けて確認できます。'],
+  ['クリニック・スクール・サービス業', '近い条件の他社と、料金・保証・キャンペーンを並べて比べられます。専任の担当者がいなくても、毎月の動きをレポートで把握できます。'],
+  ['LP制作会社', '制作前の競合調査と、納品後の改善提案の材料になります。'],
+  ['広告代理店', '取引先ごとに競合と表示の状況をまとめ、自社のロゴ入りレポートとして提出できます。'],
+];
+
 const PLAN_FOR: Record<string, string> = {
-  start: '1案件から始めたい方に。自社と競合2社までの目安です。',
-  light: '3案件ほどを担当するチームに。1案件あたり自社と競合2社の目安です。',
-  business: '10案件ほどを抱える代理店に。担当者ごとにログインを分けて使えます。',
+  start: '1つの商品から始めたい方に。自社と競合2社までの目安です。',
+  light: '競合をしっかり見たい会社や、複数の商品・案件を担当するチームに。自社と競合9社まで見られます。',
+  business: '多くの商品や取引先を抱える会社に。自社と競合2社の組み合わせなら10件分です。',
 };
 
 /** 競合LPに入った赤字。製品がしていることを、そのまま絵にする */

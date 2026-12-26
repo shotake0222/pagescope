@@ -11,7 +11,7 @@ import { parseKeywordHits } from './rules';
 import { formatJst, nowSec, randomHex } from './util';
 
 export const ROLE_LABEL: Record<string, string> = { own: '自社', competitor: '競合', partner: '提携先' };
-const MAX_COLUMNS = 8;
+const MAX_COLUMNS = 10;
 
 export interface MatrixColumn {
   id: number;
