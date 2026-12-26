@@ -4,6 +4,7 @@ import {
   clientIp,
   createSession,
   destroySession,
+  destroyMemberSessions,
   destroyUserSessions,
   getSessionUser,
   hashPassword,
@@ -83,6 +84,18 @@ publicRoutes.get('/screenshots/:key', async (c) => {
   return new Response(obj.body, { headers });
 });
 
+// 提出物に載せる自社ロゴ
+publicRoutes.get('/brand/:key', async (c) => {
+  const key = c.req.param('key');
+  if (!/^logo_[a-f0-9]{32}\.(jpg|png|webp)$/.test(key)) return c.notFound();
+  const obj = await c.env.SCREENSHOTS.get(key);
+  if (!obj) return c.notFound();
+  const headers = new Headers();
+  obj.writeHttpMetadata(headers);
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  return new Response(obj.body, { headers });
+});
+
 // ---------------------------------------------------------------------------
 // クライアント共有ページ（監視対象ごとの公開ページ。発行・停止は監視対象の詳細画面から）
 // ---------------------------------------------------------------------------
@@ -91,11 +104,11 @@ publicRoutes.get('/r/:token', async (c) => {
   const notFound = () => c.html(<MessagePage title="ページが見つかりません" body="共有が停止されたか、URLが間違っている可能性があります。" />, 404);
   if (!/^[a-f0-9]{32}$/i.test(token)) return notFound();
   const t = await c.env.DB.prepare(
-    `SELECT t.id, t.target_name, t.target_url, t.selector, t.last_checked_at, t.last_prices, t.check_count, t.paused, u.company_name
+    `SELECT t.id, t.target_name, t.target_url, t.selector, t.last_checked_at, t.last_prices, t.check_count, t.paused, u.company_name, u.logo_key
      FROM watch_targets t JOIN users u ON u.id = t.user_id WHERE t.public_token = ?`,
   )
     .bind(token)
-    .first<{ id: number; target_name: string; target_url: string; selector: string; last_checked_at: number | null; last_prices: string | null; check_count: number; paused: number; company_name: string }>();
+    .first<{ id: number; target_name: string; target_url: string; selector: string; last_checked_at: number | null; last_prices: string | null; check_count: number; paused: number; company_name: string; logo_key: string | null }>();
   if (!t) return notFound();
   const [{ results: histories }, counts, { results: times }] = await Promise.all([
     c.env.DB.prepare(
@@ -119,6 +132,7 @@ publicRoutes.get('/r/:token', async (c) => {
       priceSeries={buildPriceSeries(histories, t.last_prices)}
       weeks={buildWeeks(times.map((r) => r.detected_at))}
       ownerCompany={t.company_name}
+      logoKey={t.logo_key}
     />,
   );
 });
@@ -157,18 +171,25 @@ publicRoutes.post('/login', async (c) => {
     return render('ログイン試行回数が多すぎます。15分ほど時間をおいてから再度お試しください。', 429);
   }
 
-  const user = await c.env.DB.prepare('SELECT id, password_hash FROM users WHERE email = ?')
+  const owner = await c.env.DB.prepare('SELECT id, password_hash FROM users WHERE email = ?')
     .bind(email)
     .first<{ id: number; password_hash: string }>();
-  const v = user ? await verifyPassword(c.env, password, user.password_hash) : { ok: false, needsRehash: false };
-  if (!user || !v.ok) return render('メールアドレスまたはパスワードが間違っています。');
+  const member = owner
+    ? null
+    : await c.env.DB.prepare('SELECT id, user_id, password_hash FROM members WHERE email = ?').bind(email).first<{ id: number; user_id: number; password_hash: string }>();
+  const account = owner ?? member;
+  const v = account ? await verifyPassword(c.env, password, account.password_hash) : { ok: false, needsRehash: false };
+  if (!account || !v.ok) return render('メールアドレスまたはパスワードが間違っています。');
 
+  const table = member ? 'members' : 'users';
   if (v.needsRehash) {
-    await c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(c.env, password), user.id).run();
+    await c.env.DB.prepare(`UPDATE ${table} SET password_hash = ? WHERE id = ?`).bind(await hashPassword(c.env, password), account.id).run();
   }
-  await c.env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(nowSec(), user.id).run();
+  const now = nowSec();
+  await c.env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(now, member ? member.user_id : account.id).run();
+  if (member) await c.env.DB.prepare('UPDATE members SET last_login_at = ? WHERE id = ?').bind(now, member.id).run();
   await rateLimitReset(c.env, mailKey);
-  await createSession(c, 'user', user.id);
+  await createSession(c, 'user', member ? member.user_id : account.id, member?.id ?? null);
   return c.redirect('/dashboard');
 });
 
@@ -197,12 +218,16 @@ publicRoutes.post('/forgot', async (c) => {
     return c.html(<ForgotPage mailEnabled error="リクエストが多すぎます。しばらく経ってからお試しください。" />, 429);
   }
   const user = isValidEmail(email)
-    ? await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: number }>()
+    ? await c.env.DB.prepare(
+        'SELECT id AS user_id, NULL AS member_id FROM users WHERE email = ?1 UNION ALL SELECT user_id, id AS member_id FROM members WHERE email = ?1 LIMIT 1',
+      )
+        .bind(email)
+        .first<{ user_id: number; member_id: number | null }>()
     : null;
   if (user) {
     const token = randomHex(32);
-    await c.env.DB.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-      .bind(await sha256Hex(token), user.id, nowSec() + 3600)
+    await c.env.DB.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at, member_id) VALUES (?, ?, ?, ?)')
+      .bind(await sha256Hex(token), user.user_id, nowSec() + 3600, user.member_id)
       .run();
     const link = `${c.env.APP_URL.replace(/\/$/, '')}/reset?token=${token}`;
     await sendMail(
@@ -218,9 +243,9 @@ publicRoutes.post('/forgot', async (c) => {
 
 async function findReset(env: AppEnv['Bindings'], token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  return env.DB.prepare('SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ?')
+  return env.DB.prepare('SELECT user_id, member_id FROM password_resets WHERE token_hash = ? AND expires_at > ?')
     .bind(await sha256Hex(token), nowSec())
-    .first<{ user_id: number }>();
+    .first<{ user_id: number; member_id: number | null }>();
 }
 
 publicRoutes.get('/reset', async (c) => {
@@ -236,11 +261,15 @@ publicRoutes.post('/reset', async (c) => {
   const row = await findReset(c.env, token);
   if (!row) return c.html(<ResetPage token={token} invalid />, 400);
   if (password.length < 8) return c.html(<ResetPage token={token} error="パスワードは8文字以上で入力してください。" />, 400);
+  const hash = await hashPassword(c.env, password);
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(await hashPassword(c.env, password), row.user_id),
-    c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(row.user_id),
+    row.member_id
+      ? c.env.DB.prepare('UPDATE members SET password_hash = ? WHERE id = ?').bind(hash, row.member_id)
+      : c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hash, row.user_id),
+    c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ? AND member_id IS ?').bind(row.user_id, row.member_id),
   ]);
-  await destroyUserSessions(c.env, row.user_id);
+  if (row.member_id) await destroyMemberSessions(c.env, row.member_id);
+  else await destroyUserSessions(c.env, row.user_id);
   return c.redirect('/login?reset=1');
 });
 

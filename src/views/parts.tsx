@@ -38,7 +38,7 @@ export const Toast: FC = () => (
   </div>
 );
 
-export const Card: FC<{ title: string; icon: 'db' | 'clock' | 'bell' | 'cog' | 'link' | 'doc'; note?: string; children?: Child }> = (p) => (
+export const Card: FC<{ title: string; icon: 'db' | 'clock' | 'bell' | 'cog' | 'link' | 'doc' | 'shield'; note?: string; children?: Child }> = (p) => (
   <section class="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-2xl min-w-0">
     <div class="flex items-center justify-between gap-3 mb-4">
       <h2 class="text-sm font-bold text-white flex items-center gap-2">
@@ -78,3 +78,14 @@ export const KeywordBadge: FC<{ json: string | null }> = ({ json }) => {
   );
 };
 
+
+const ROLE: Record<string, { label: string; cls: string }> = {
+  own: { label: '自社', cls: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300' },
+  competitor: { label: '競合', cls: 'border-slate-600 bg-slate-800 text-slate-300' },
+  partner: { label: '提携先', cls: 'border-sky-500/40 bg-sky-500/10 text-sky-300' },
+};
+
+export const RoleBadge: FC<{ role: string }> = ({ role }) => {
+  const r = ROLE[role] ?? ROLE.competitor;
+  return <span class={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${r.cls}`}>{r.label}</span>;
+};

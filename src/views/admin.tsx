@@ -1,4 +1,5 @@
 import type { FC } from 'hono/jsx';
+import { countDomains } from '../lib/domains';
 import { PLANS, PLAN_IDS, normalizePlanId } from '../lib/plans';
 import { formatJst } from '../lib/util';
 import { Layout } from './layout';
@@ -13,6 +14,8 @@ export interface AdminUserRow {
   contract_until: number | null;
   last_login_at: number | null;
   target_count: number;
+  target_urls: string | null;
+  client_count: number;
   week_changes: number;
   last_detected_at: number | null;
 }
@@ -135,7 +138,7 @@ export const AdminPage: FC<{
                   <select id="plan" name="plan_type" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-emerald-500">
                     {PLAN_IDS.map((id) => (
                       <option value={id}>
-                        {PLANS[id].label}（上限{PLANS[id].maxTargets}件・{PLANS[id].price}）
+                        {PLANS[id].label}（{PLANS[id].maxDomains}ドメイン・{PLANS[id].price}）
                       </option>
                     ))}
                   </select>
@@ -205,9 +208,10 @@ export const AdminPage: FC<{
                             </td>
                             <td class="px-4 py-4 text-xs text-slate-400 whitespace-nowrap">
                               <p>
-                                監視 {u.target_count}/{plan.maxTargets}件
+                                {countDomains((u.target_urls ?? '').split(' ').filter(Boolean))}/{plan.maxDomains}ドメイン・{u.target_count}ページ
                               </p>
-                              <p class="text-[10px] text-slate-500 mt-1">7日の検知 {u.week_changes}件</p>
+                              <p class="text-[10px] text-slate-500 mt-1">クライアント {u.client_count}件</p>
+                              <p class="text-[10px] text-slate-500">7日の検知 {u.week_changes}件</p>
                               <p class="text-[10px] text-slate-500">最終検知 {u.last_detected_at ? formatJst(u.last_detected_at, true) : '—'}</p>
                               <p class="text-[10px] text-slate-500">最終ログイン {u.last_login_at ? formatJst(u.last_login_at, true) : '未ログイン'}</p>
                             </td>

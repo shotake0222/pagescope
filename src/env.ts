@@ -43,6 +43,62 @@ export interface UserRow {
   weekly_email: number;
   contract_until: number | null;
   last_login_at: number | null;
+  logo_key: string | null;
+  brand_color: string;
+}
+
+export interface MemberRow {
+  id: number;
+  user_id: number;
+  email: string;
+  name: string;
+  password_hash: string;
+  last_login_at: number | null;
+  created_at: number;
+}
+
+export interface ClientRow {
+  id: number;
+  user_id: number;
+  name: string;
+  industry: string;
+  memo: string;
+  comparison: string | null;
+  compared_at: number | null;
+  monthly: number;
+  created_at: number;
+}
+
+export interface RiskRow {
+  id: number;
+  target_id: number;
+  rule: string;
+  category: string;
+  severity: string;
+  quote: string;
+  reason: string;
+  suggestion: string;
+  status: 'open' | 'cleared' | 'gone' | string;
+  note: string;
+  handled_by: string;
+  first_seen_at: number;
+  updated_at: number;
+  share_token: string | null;
+}
+
+export interface ClientReportRow {
+  id: number;
+  user_id: number;
+  client_id: number;
+  period_start: number;
+  period_end: number;
+  headline: string;
+  summary: string;
+  data: string;
+  staff_comment: string;
+  share_token: string;
+  auto: number;
+  created_at: number;
 }
 
 export interface TargetRow {
@@ -64,6 +120,12 @@ export interface TargetRow {
   public_token: string | null;
   last_prices: string | null;
   check_count: number;
+  client_id: number | null;
+  role: 'competitor' | 'own' | 'partner' | string;
+  profile: string | null;
+  profiled_at: number | null;
+  risk_check: number;
+  risk_checked_at: number | null;
 }
 
 export interface HistoryRow {
@@ -104,5 +166,7 @@ export type AppEnv = {
   Bindings: Env;
   Variables: {
     user: UserRow;
+    /** メンバーとしてログインしている場合のみ。契約者本人なら null */
+    member: MemberRow | null;
   };
 };

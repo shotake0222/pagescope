@@ -38,8 +38,8 @@ const LegalLayout: FC<{ title: string; updated: string; children?: Child }> = (p
 export const TermsPage: FC<{ env: Env }> = ({ env }) => {
   const op = operatorName(env);
   return (
-    <LegalLayout title="利用規約" updated="2026年12月23日">
-      <p>この利用規約（以下「本規約」）は、{op}（以下「当方」）が提供する競合LP変更検知サービス「PageScope」（以下「本サービス」）の利用条件を定めるものです。本サービスを利用するすべての方（以下「利用者」）は、本規約に同意したものとみなします。</p>
+    <LegalLayout title="利用規約" updated="2026年12月27日">
+      <p>この利用規約（以下「本規約」）は、{op}（以下「当方」）が提供するLP監視・レポート作成サービス「PageScope」（以下「本サービス」）の利用条件を定めるものです。本サービスを利用するすべての方（以下「利用者」）は、本規約に同意したものとみなします。</p>
       <h2>第1条（利用契約）</h2>
       <ol>
         <li>利用契約は、利用希望者が当方所定の方法で申し込み、当方が承諾し、利用料金の入金を確認した時点で成立します。</li>
@@ -47,7 +47,7 @@ export const TermsPage: FC<{ env: Env }> = ({ env }) => {
       </ol>
       <h2>第2条（アカウントの管理）</h2>
       <ol>
-        <li>利用者は、ログインID・パスワードを自己の責任で管理し、第三者に利用させてはなりません。</li>
+        <li>利用者は、ログインID・パスワードを自己の責任で管理し、第三者に利用させてはなりません。同じ契約を利用する従業員等には、メンバー機能で個別のログインを発行できます。</li>
         <li>アカウントの不正利用により生じた損害について、当方は故意または重過失がある場合を除き責任を負いません。</li>
       </ol>
       <h2>第3条（利用料金・契約期間）</h2>
@@ -68,6 +68,8 @@ export const TermsPage: FC<{ env: Env }> = ({ env }) => {
       <ol>
         <li>本サービスは、利用者が登録した公開ウェブページを定期的に取得し、テキストの変化を検出します。登録するページの選定と取得情報の利用は、利用者の責任で行うものとします。</li>
         <li>AIによる分析結果は推測を含む参考情報であり、その正確性・完全性を保証するものではありません。</li>
+        <li>表示チェックは、利用者が根拠や表現を確認するための候補を示す機能です。法令違反の有無の判定や法的助言ではなく、指摘がないことは適法性を保証しません。広告表示に関する最終的な判断と責任は利用者が負うものとします。</li>
+        <li>利用者が顧客に提出するレポートの内容は、提出前に利用者が確認するものとします。</li>
       </ol>
       <h2>第6条（共有URL）</h2>
       <p>本サービスが発行するレポート・共有ページのURLは、URLを知る者であればログインせずに閲覧できます。利用者は、共有先を適切に管理するものとし、共有ページは利用者の操作によりいつでも停止できます。</p>
@@ -91,12 +93,13 @@ export const TermsPage: FC<{ env: Env }> = ({ env }) => {
 export const PrivacyPage: FC<{ env: Env }> = ({ env }) => {
   const op = operatorName(env);
   return (
-    <LegalLayout title="プライバシーポリシー" updated="2026年12月23日">
+    <LegalLayout title="プライバシーポリシー" updated="2026年12月27日">
       <p>{op}（以下「当方」）は、本サービス「PageScope」における利用者の個人情報を、以下の方針に従って取り扱います。</p>
       <h2>1. 取得する情報</h2>
       <ul>
         <li>お問い合わせ・お申し込み時にご入力いただく氏名・会社名・メールアドレス・お問い合わせ内容</li>
         <li>アカウント情報（メールアドレス、通知先メールアドレス、会社名、契約内容）</li>
+        <li>利用者が登録したクライアント名・メモ・会社ロゴ、メンバーの氏名とメールアドレス</li>
         <li>利用者が登録した監視対象URL・設定、およびそれらから取得したテキスト・スクリーンショット</li>
         <li>ログイン日時、IPアドレス等のアクセス記録（不正利用の防止のため）</li>
         <li>Cookie（ログイン状態の維持のため）、およびアクセス解析ツールによる閲覧情報</li>
@@ -112,7 +115,7 @@ export const PrivacyPage: FC<{ env: Env }> = ({ env }) => {
       <p>本サービスは、提供のため以下の外部サービスを利用しており、必要な範囲で情報が送信されます。</p>
       <ul>
         <li>Cloudflare（サーバー・データベース・ファイル保存）</li>
-        <li>Google Gemini API（検知した差分テキストのAI分析）</li>
+        <li>Google Gemini API（監視対象ページの文章・差分のAI分析、レポートの下書き作成。クライアント名を含みます）</li>
         <li>Google PageSpeed Insights API（監視対象ページのスクリーンショット取得）</li>
         <li>Resend（メール送信）、Formspree（お問い合わせフォーム）</li>
         <li>Google タグマネージャー等のアクセス解析ツール</li>
@@ -142,7 +145,7 @@ const Row: FC<{ k: string; children?: Child }> = ({ k, children }) => (
 export const TokushohoPage: FC<{ env: Env }> = ({ env }) => {
   const disclose = '請求があった場合には遅滞なく開示いたします';
   return (
-    <LegalLayout title="特定商取引法に基づく表記" updated="2026年12月23日">
+    <LegalLayout title="特定商取引法に基づく表記" updated="2026年12月27日">
       <table class="w-full text-sm">
         <tbody>
           <Row k="販売事業者">{env.OPERATOR_NAME}</Row>

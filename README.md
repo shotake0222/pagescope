@@ -166,11 +166,21 @@ Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替え�
 - 契約期限の案内バナー、利用規約・プライバシーポリシー・特商法表記のひな形
 - DB 追加分は `migrations/0002_upgrade.sql`（未適用なら最初のアクセスでも自動適用）
 
+**広告代理店向けアップデート（2026-12-27）**
+- クライアント（案件）単位の管理、ページのまとめて登録、監視候補ページの検出
+- 訴求カルテと比較表、自社と競合の差の分析
+- 表示チェック（薬機法・景品表示法・医療広告・特定商取引法・ステマ規制）と対応記録、CSV。確認の候補を挙げる機能で、違反の判定ではない
+- 自社ロゴで出せる提出用レポート（毎月自動作成、担当者コメント、A4 印刷）、見本 `/report/sample`
+- メンバー（追加ログイン10人まで）
+- プランの上限を「ドメイン数 × 5ページ」に変更（3 / 10 / 30 ドメイン。料金は据え置き）
+- LP を広告代理店向けに作り直し
+- DB 追加分は `migrations/0003_agency.sql`
+
 ## 設定値（`wrangler.jsonc` の `vars`）
 
 | 名前 | 既定値 | 内容 |
 | --- | --- | --- |
-| `APP_URL` | `https://pagescope.online` | 共有 URL・メールに使う公開 URL |
+| `APP_URL` | `https://pagescope.straid-nfc-companion.workers.dev` | 共有 URL・メールに使う公開 URL |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | 使用する Gemini モデル |
 | `PATROL_BATCH_SIZE` | `15` | 1回の自動パトロールで処理する最大件数 |
 | `PASSWORD_HASH_ITERATIONS` | `20000` | パスワードハッシュの強度。Workers Paid なら `100000` 推奨 |

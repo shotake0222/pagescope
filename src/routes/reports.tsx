@@ -16,7 +16,7 @@ reportRoutes.get('/reports', async (c) => {
     .all<WeeklyReportRow>();
   const targets = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM watch_targets WHERE user_id = ?').bind(user.id).first<{ n: number }>();
   c.header('Cache-Control', 'no-store');
-  return c.html(<ReportsPage email={user.email} contractUntil={user.contract_until} reports={results} hasTargets={!!targets?.n} flash={c.req.query('msg')} />);
+  return c.html(<ReportsPage email={(c.get('member') ?? user).email} contractUntil={user.contract_until} reports={results} hasTargets={!!targets?.n} flash={c.req.query('msg')} />);
 });
 
 // 「今すぐ作成」（直近7日分）。Gemini の利用量を抑えるため 1日3回まで

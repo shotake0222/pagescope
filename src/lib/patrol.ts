@@ -8,10 +8,11 @@
 import type { Env, TargetRow, UserRow } from '../env';
 import { computeDiff, isTrivialChange } from './diff';
 import { fetchAndExtract, FetchError, normalizeSelector } from './extract';
-import { generateInsight } from './gemini';
+import { analyzePage, generateInsight } from './gemini';
 import { mailEnabled, mailHtml, recipientsOf, sendMail } from './notify';
 import { PATROL_INTERVAL_SEC } from './plans';
 import { comparePrices, describePriceChange, extractPrices, parsePrices, type PriceChange } from './prices';
+import { checkByRules, mergeFindings, normalizeIndustry, SEVERITY_LABEL, showQuote, syncFindings, type Finding } from './risks';
 import { applyIgnoreRules, findKeywordHits, type KeywordHits } from './rules';
 import { captureScreenshot } from './screenshot';
 import { formatJst, nowSec, randomHex, sha256Hex } from './util';
@@ -27,16 +28,51 @@ export interface PatrolResult {
 }
 
 export type TargetWithOwner = TargetRow &
-  Pick<UserRow, 'plan_type' | 'email' | 'notify_mode' | 'notify_emails'> & { owner_company: string };
+  Pick<UserRow, 'plan_type' | 'email' | 'notify_mode' | 'notify_emails'> & { owner_company: string; client_name: string | null; client_industry: string | null };
 
 const BASELINE_MESSAGE = '初回データを保存しました。';
 const MAX_TEXT_CHARS = 200_000;
 
-const TARGET_SELECT = `SELECT t.*, u.plan_type, u.email, u.notify_mode, u.notify_emails, u.company_name AS owner_company
-  FROM watch_targets t JOIN users u ON u.id = t.user_id`;
+const TARGET_SELECT = `SELECT t.*, u.plan_type, u.email, u.notify_mode, u.notify_emails, u.company_name AS owner_company,
+    c.name AS client_name, c.industry AS client_industry
+  FROM watch_targets t JOIN users u ON u.id = t.user_id LEFT JOIN clients c ON c.id = t.client_id`;
 
 async function loadTarget(env: Env, id: number): Promise<TargetWithOwner | null> {
   return env.DB.prepare(`${TARGET_SELECT} WHERE t.id = ?`).bind(id).first<TargetWithOwner>();
+}
+
+/** 表示チェックに使う役割。ページの一部だけを監視している場合、冒頭の広告表記の有無は判定できないので対象外にする */
+export function riskRole(t: Pick<TargetRow, 'role' | 'selector'>): string {
+  return t.role === 'partner' && normalizeSelector(t.selector) !== 'body' ? 'partner_area' : t.role;
+}
+
+/**
+ * 訴求カルテと表示リスクを更新する。AI が失敗しても辞書によるチェックは必ず行う。
+ * @returns 新しく見つかった指摘
+ */
+export async function refreshAnalysis(env: Env, t: TargetWithOwner, text: string, token: string | null): Promise<{ fresh: Finding[]; aiOk: boolean }> {
+  const industry = normalizeIndustry(t.client_industry);
+  const now = nowSec();
+  const ai = await analyzePage(env, { name: t.target_name, text, industry, riskCheck: !!t.risk_check });
+  if (ai) {
+    await env.DB.prepare('UPDATE watch_targets SET profile = ?, profiled_at = ? WHERE id = ?').bind(JSON.stringify(ai.profile), now, t.id).run();
+  }
+  let fresh: Finding[] = [];
+  if (t.risk_check) {
+    const role = riskRole(t);
+    const findings = mergeFindings(text, checkByRules(text, { industry, role }), ai?.risks ?? []);
+    fresh = await syncFindings(env, { id: t.id, role }, text, findings, now, token);
+  }
+  return { fresh, aiOk: !!ai };
+}
+
+/** 手動の「再分析」。最後に取得したテキストを使う */
+export async function reanalyzeTarget(env: Env, userId: number, targetId: number): Promise<{ ok: boolean; message: string }> {
+  const t = await loadTarget(env, targetId);
+  if (!t || t.user_id !== userId) return { ok: false, message: '監視対象が見つかりません。' };
+  if (!t.last_content) return { ok: false, message: '先に「今すぐチェック」で初回データを保存してください。' };
+  const r = await refreshAnalysis(env, t, applyIgnoreRules(t.last_content, t.ignore_rules), null);
+  return { ok: r.aiOk, message: r.aiOk ? '分析を更新しました。' : 'AIによる分析に失敗しました（表示チェックの辞書判定は更新済みです）。時間をおいて再度お試しください。' };
 }
 
 /**
@@ -88,6 +124,7 @@ export async function patrolTarget(env: Env, t: TargetWithOwner, appUrl?: string
         'UPDATE watch_targets SET last_content = ?, last_hash = ?, last_prices = ?, last_changed_at = ?, last_error = NULL WHERE id = ?',
       ).bind(raw, hash, JSON.stringify(prices), now, t.id),
     ]);
+    await refreshAnalysis(env, t, text, token);
     return { ...base, status: 'baseline', message: '初回データを保存しました。', shareToken: token };
   }
 
@@ -95,7 +132,8 @@ export async function patrolTarget(env: Env, t: TargetWithOwner, appUrl?: string
 
   // 4. 変更なし
   if (before === text) {
-    await env.DB.prepare('UPDATE watch_targets SET last_error = NULL WHERE id = ?').bind(t.id).run();
+    // 無料プランは1回の起動で使えるDBクエリが限られるため、必要なときだけ書き込む
+    if (t.last_error) await env.DB.prepare('UPDATE watch_targets SET last_error = NULL WHERE id = ?').bind(t.id).run();
     return { ...base, status: 'unchanged', message: '変更はありませんでした。' };
   }
 
@@ -152,8 +190,11 @@ export async function patrolTarget(env: Env, t: TargetWithOwner, appUrl?: string
     ).bind(raw, hash, JSON.stringify(prices), now, t.id),
   ]);
 
-  // 7. メール通知
-  await notifyChange(env, t, { token, importance: insight.importance, summary: insight.summary, tags: insight.tags, priceChange, keywordHits, detectedAt: now }, appUrl);
+  // 7. 訴求カルテと表示リスクを更新（軽微な変更でも、表示チェック対象なら必ず確認する）
+  const { fresh } = insight.importance !== 'none' || t.risk_check ? await refreshAnalysis(env, t, text, token) : { fresh: [] as Finding[] };
+
+  // 8. メール通知
+  await notifyChange(env, t, { risks: fresh, token, importance: insight.importance, summary: insight.summary, tags: insight.tags, priceChange, keywordHits, detectedAt: now }, appUrl);
 
   return { ...base, status: 'changed', message: '差分を検知し、レポートを作成しました。', shareToken: token };
 }
@@ -176,16 +217,18 @@ export function shouldNotify(mode: string, importance: string, priceChange: Pric
 async function notifyChange(
   env: Env,
   t: TargetWithOwner,
-  c: { token: string; importance: string; summary: string; tags: string[]; priceChange: PriceChange | null; keywordHits: KeywordHits | null; detectedAt: number },
+  c: { risks: Finding[]; token: string; importance: string; summary: string; tags: string[]; priceChange: PriceChange | null; keywordHits: KeywordHits | null; detectedAt: number },
   appUrl?: string,
 ) {
   if (!mailEnabled(env) || !t.notify) return;
-  if (!shouldNotify(t.notify_mode || 'important', c.importance, c.priceChange, c.keywordHits)) return;
+  const mode = t.notify_mode || 'important';
+  const riskAlert = mode !== 'off' && c.risks.some((r) => r.severity !== 'low');
+  if (!riskAlert && !shouldNotify(mode, c.importance, c.priceChange, c.keywordHits)) return;
   const origin = (appUrl || env.APP_URL).replace(/\/$/, '');
   const url = `${origin}/share/${c.token}`;
   const priceNote = describePriceChange(c.priceChange);
   const kwNote = describeKeywordHits(c.keywordHits);
-  const flag = c.keywordHits ? '【キーワード検知】' : priceNote ? '【価格変更】' : c.importance === 'high' ? '【重要】' : '';
+  const flag = riskAlert ? '【表示の確認】' : c.keywordHits ? '【キーワード検知】' : priceNote ? '【価格変更】' : c.importance === 'high' ? '【重要】' : '';
   const subject = `${flag}${t.target_name} のLPに変更がありました - PageScope`;
   const rows: [string, string][] = [
     ['監視対象', t.target_name],
@@ -196,6 +239,8 @@ async function notifyChange(
   if (priceNote) rows.push(['価格の変化', priceNote]);
   if (kwNote) rows.push(['キーワード', kwNote]);
   if (c.tags.length) rows.push(['分類', c.tags.join('・')]);
+  if (t.client_name) rows.unshift(['クライアント', t.client_name]);
+  c.risks.slice(0, 5).forEach((r) => rows.push([`表示（${SEVERITY_LABEL[r.severity]}）`, `${r.category}：${showQuote(r.quote).slice(0, 90)}`]));
   const footer = 'このメールは PageScope の変更検知通知です。通知の設定はダッシュボードの「アカウント設定」から変更できます。';
   const text = `${t.target_name} のLPで変更を検知しました。\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n■ AIサマリー\n${c.summary}\n\n詳細レポート（ログイン不要で共有できます）:\n${url}\n\n--\n${footer}`;
   const html = mailHtml({ title: `${t.target_name} のLPに変更がありました`, rows, body: c.summary, ctaLabel: '差分レポートを開く', ctaUrl: url, footer });

@@ -27,4 +27,26 @@
   .print-plain .diff-add { background: #dcfce7 !important; color: #166534 !important; }
   .print-plain .diff-del { background: #fee2e2 !important; color: #991b1b !important; }
   header { position: static !important; }
+
+  /* クライアント提出用レポート */
+  body.report { font-size: 10.5pt; }
+  .report-sheet { max-width: none !important; margin: 0 !important; padding: 6mm 0 0 !important; }
+  .report-sheet, .report-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .report-sheet h2 { break-after: avoid; }
+  .avoid-break { break-inside: avoid; }
+  .matrix-scroll { overflow: visible !important; }
+  .matrix-scroll table { min-width: 0 !important; line-height: 1.5 !important; }
+  .matrix-scroll th, .matrix-scroll td { padding-top: 1.2mm !important; padding-bottom: 1.2mm !important; }
 }
+
+/* LP：校正紙と赤字 */
+.lp { scroll-behavior: smooth; }
+.lp :focus-visible { outline: 3px solid #0b7a5b; outline-offset: 3px; }
+.lp section[id] { scroll-margin-top: 4.5rem; }
+.lp-head { font-family: "Zen Kaku Gothic New", "Noto Sans JP", sans-serif; font-feature-settings: "palt"; text-wrap: balance; word-break: auto-phrase; }
+.proof-ink { font-family: "Yomogi", "Noto Sans JP", cursive; color: #c8102e; font-weight: 400; }
+.proof-del { position: relative; white-space: nowrap; }
+.proof-del::after { content: ""; position: absolute; left: -4px; right: -4px; top: 52%; height: 2.5px; background: #c8102e; transform: rotate(-3deg); }
+.proof-line { background: linear-gradient(#c8102e, #c8102e) 0 100% / 100% 2px no-repeat; padding-bottom: 3px; }
+.proof-sheet { box-shadow: 10px 10px 0 #cfd7df; }
+@media (prefers-reduced-motion: reduce) { .lp { scroll-behavior: auto; } .lp * { transition: none !important; } }

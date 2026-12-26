@@ -1,6 +1,6 @@
 /**
  * プラン定義
- * プランの違いは「監視できる件数」だけです。
+ * プランの違いは「監視できるドメイン数」だけです（1ドメインにつき PAGES_PER_DOMAIN ページまで）。
  * AIサマリー・スクリーンショット・即時パトロール・自動パトロールの間隔は全プラン共通。
  * 料金や件数を変えるときは、ここと LP（src/views/landing.tsx の料金表）を合わせて変更してください。
  */
@@ -11,16 +11,26 @@ export interface Plan {
   label: string;
   price: string; // 表示用（税別・月額）
   monthly: number; // 円（税別・月額。管理画面の売上見込みに使用）
-  maxTargets: number;
+  maxDomains: number;
 }
 
+/** 1ドメインあたり登録できるページ数（全プラン共通） */
+export const PAGES_PER_DOMAIN = 5;
+
+/** メンバー（追加ログイン）の上限（全プラン共通） */
+export const MAX_MEMBERS = 10;
+
 export const PLANS: Record<PlanId, Plan> = {
-  start: { id: 'start', label: 'スタート', price: '¥4,800', monthly: 4800, maxTargets: 1 },
-  light: { id: 'light', label: 'ライト', price: '¥9,800', monthly: 9800, maxTargets: 5 },
-  business: { id: 'business', label: 'ビジネス', price: '¥29,800', monthly: 29800, maxTargets: 30 },
+  start: { id: 'start', label: 'スタート', price: '¥4,800', monthly: 4800, maxDomains: 3 },
+  light: { id: 'light', label: 'ライト', price: '¥9,800', monthly: 9800, maxDomains: 10 },
+  business: { id: 'business', label: 'ビジネス', price: '¥29,800', monthly: 29800, maxDomains: 30 },
 };
 
 export const PLAN_IDS = Object.keys(PLANS) as PlanId[];
+
+export function maxPages(plan: Plan): number {
+  return plan.maxDomains * PAGES_PER_DOMAIN;
+}
 
 /** 全プラン共通の自動パトロール間隔（秒） */
 export const PATROL_INTERVAL_SEC = 3600;

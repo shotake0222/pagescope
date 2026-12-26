@@ -1,16 +1,22 @@
 import type { FC } from 'hono/jsx';
-import type { HistoryRow, TargetRow } from '../env';
+import type { ClientRow, HistoryRow, RiskRow, TargetRow } from '../env';
+import { MATRIX_ROWS } from '../lib/client-report';
+import { parseProfile } from '../lib/gemini';
+import { SEVERITY_LABEL, showQuote } from '../lib/risks';
 import type { Plan } from '../lib/plans';
 import { formatYen, type PricePoint } from '../lib/prices';
 import { formatJst } from '../lib/util';
 import { AppShell } from './app-shell';
 import { PriceChart, WeeklyBars, type PricePointSeries } from './charts';
+import { RoleSelect, SLOT_FLASH } from './clients';
 import { Alert, Icon, jsonForScript } from './layout';
-import { Card, IMPORTANCE, KeywordBadge, parseTags, PriceBadge, Toast } from './parts';
+import { Card, IMPORTANCE, KeywordBadge, parseTags, PriceBadge, RoleBadge, Toast } from './parts';
 
 export type TargetHistory = Omit<HistoryRow, 'old_content' | 'new_content'>;
 
 const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string; body?: string }> = {
+  domain_limit: SLOT_FLASH.domain_limit,
+  page_limit: SLOT_FLASH.page_limit,
   saved: { kind: 'success', title: '監視設定を保存しました' },
   rebaseline: { kind: 'info', title: '監視設定を保存しました', body: 'URL または監視エリアが変わったため、次回のチェックで新しい基準データを取得します。' },
   invalid_url: { kind: 'error', title: 'URLの形式が正しくありません', body: 'http:// または https:// から始まるURLを入力してください。' },
@@ -24,7 +30,7 @@ const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string;
 
 const input =
   'w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-xs text-slate-100 transition';
-const labelCls = 'block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5';
+const labelCls = 'block text-xs font-bold text-slate-300 mb-1.5';
 
 export const TargetPage: FC<{
   email: string;
@@ -39,11 +45,15 @@ export const TargetPage: FC<{
   presentKeywords: string[];
   mailEnabled: boolean;
   notifyMode: string;
+  clients: ClientRow[];
+  risks: RiskRow[];
   appUrl: string;
   flash?: string;
 }> = (p) => {
   const t = p.t;
   const flash = p.flash ? FLASH[p.flash] : undefined;
+  const profile = parseProfile(t.profile);
+  const client = p.clients.find((c) => c.id === t.client_id);
   const publicUrl = t.public_token ? `${p.appUrl}/r/${t.public_token}` : null;
   const status = t.paused
     ? { label: '一時停止中', cls: 'bg-slate-500/10 text-slate-300 border-slate-500/30', dot: 'bg-slate-400' }
@@ -55,10 +65,11 @@ export const TargetPage: FC<{
     <AppShell title={t.target_name} email={p.email} active="target" contractUntil={p.contractUntil}>
       <div class="bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-900">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <a href="/dashboard" class="text-xs text-slate-500 hover:text-emerald-400">← ダッシュボード</a>
+          <a href={client ? `/clients/${client.id}` : '/dashboard'} class="text-xs text-slate-400 hover:text-emerald-400">← {client ? client.name : 'ダッシュボード'}</a>
           <div class="mt-3 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2 mb-2">
+                <RoleBadge role={t.role} />
                 <span class={`inline-flex items-center gap-1.5 text-[10px] font-bold border px-2 py-0.5 rounded-full ${status.cls}`}>
                   <span class={`w-1.5 h-1.5 rounded-full ${status.dot}`}></span>
                   {status.label}
@@ -109,6 +120,50 @@ export const TargetPage: FC<{
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div class="lg:col-span-2 space-y-6 min-w-0">
+            <Card title="訴求カルテ" icon="doc" note={t.profiled_at ? `${formatJst(t.profiled_at)} 時点` : undefined}>
+              {profile ? (
+                <dl class="grid grid-cols-1 sm:grid-cols-[7rem_1fr] gap-x-4 gap-y-1 sm:gap-y-2.5 text-xs leading-relaxed">
+                  {MATRIX_ROWS.map(({ key, label: l }) => {
+                    const v = profile[key];
+                    const text = Array.isArray(v) ? v.join('／') : v;
+                    return (
+                      <>
+                        <dt class="text-slate-400 mt-2 sm:mt-0">{l}</dt>
+                        <dd class={text ? 'text-slate-100' : 'text-slate-500'}>{text || '記載なし'}</dd>
+                      </>
+                    );
+                  })}
+                </dl>
+              ) : (
+                <p class="text-xs text-slate-400 leading-relaxed">ページの訴求をAIが決まった項目に整理します。初回チェックのあとに表示されます。</p>
+              )}
+              {t.last_content && (
+                <button type="button" data-analyze={String(t.id)} class="mt-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2 px-3 rounded-lg text-xs border border-slate-700 transition disabled:opacity-50">
+                  {profile ? '分析し直す' : '分析する'}
+                </button>
+              )}
+            </Card>
+
+            {!!t.risk_check && (
+              <Card title="表示チェック" icon="shield" note={t.risk_checked_at ? `${formatJst(t.risk_checked_at)} 時点` : undefined}>
+                {p.risks.length === 0 ? (
+                  <p class="text-xs text-slate-400 leading-relaxed">{t.risk_checked_at ? '未対応の指摘はありません。すべての問題がないことを保証するものではありません。' : '初回チェックのあとに表示されます。'}</p>
+                ) : (
+                  <>
+                    <ul class="divide-y divide-slate-800">
+                      {p.risks.slice(0, 5).map((r) => (
+                        <li class="py-2.5 first:pt-0">
+                          <p class="text-xs font-bold text-slate-100 break-words">{showQuote(r.quote)}</p>
+                          <p class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">{r.category}・{SEVERITY_LABEL[r.severity]}：{r.reason}</p>
+                        </li>
+                      ))}
+                    </ul>
+                    <a href={`/risks${t.client_id ? `?client_id=${t.client_id}` : ''}`} class="mt-3 inline-block text-xs font-bold text-emerald-400 hover:underline">未対応の{p.risks.length}件を確認する</a>
+                  </>
+                )}
+              </Card>
+            )}
+
             <Card title="価格の推移" icon="db" note="監視エリア内の「○○円」「¥○○」を自動で読み取ります">
               <PriceChart points={p.priceSeries} />
               {p.currentPrices.length > 0 && (
@@ -147,8 +202,21 @@ export const TargetPage: FC<{
             <Card title="監視設定" icon="cog">
               <form method="post" action={`/targets/${t.id}`} class="space-y-4" data-preview-form>
                 <div>
-                  <label class={labelCls} for="f-name">識別名称</label>
+                  <label class={labelCls} for="f-name">ページの名前</label>
                   <input id="f-name" name="target_name" value={t.target_name} required maxlength={120} class={input} />
+                </div>
+                <div>
+                  <label class={labelCls} for="f-client">クライアント</label>
+                  <select id="f-client" name="client_id" class={input}>
+                    <option value="">未設定</option>
+                    {p.clients.map((c) => (
+                      <option value={String(c.id)} selected={c.id === t.client_id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label class={labelCls} for="f-role">ページの種類</label>
+                  <RoleSelect id="f-role" value={t.role} class={input} />
                 </div>
                 <div>
                   <label class={labelCls} for="f-url">URL</label>
@@ -180,6 +248,13 @@ export const TargetPage: FC<{
                     </p>
                   )}
                 </div>
+                <label class="flex items-start gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input type="checkbox" name="risk_check" value="1" checked={!!t.risk_check} class="mt-0.5 accent-emerald-500" />
+                  <span>
+                    表示チェックの対象にする
+                    <span class="block text-[11px] text-slate-400 mt-0.5">薬機法・景品表示法などの観点で、確認したほうがよい表現を挙げます。</span>
+                  </span>
+                </label>
                 <label class="flex items-start gap-2 text-xs text-slate-300 cursor-pointer">
                   <input type="checkbox" name="notify" value="1" checked={!!t.notify} class="mt-0.5 accent-emerald-500" />
                   <span>

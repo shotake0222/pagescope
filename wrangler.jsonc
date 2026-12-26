@@ -41,7 +41,10 @@
 		]
 	},
 	"vars": {
-		"APP_URL": "https://pagescope.online",
+		// 共有URL・メールに使う公開URL。
+		// pagescope.online はまだ旧サイトを表示しているため、切り替えが終わるまでは workers.dev を使う。
+		// 切り替え後に "https://pagescope.online" へ変更すること（docs/OPERATIONS.md の「独自ドメインの切り替え」）
+		"APP_URL": "https://pagescope.straid-nfc-companion.workers.dev",
 		"GEMINI_MODEL": "gemini-2.5-flash",
 		// 1回の自動パトロールで処理する最大件数（Gemini の無料枠レート制限対策）
 		"PATROL_BATCH_SIZE": "15",

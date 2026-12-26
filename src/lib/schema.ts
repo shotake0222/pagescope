@@ -8,13 +8,17 @@
 import type { Env } from '../env';
 import M0001 from '../../migrations/0001_init.sql';
 import M0002 from '../../migrations/0002_upgrade.sql';
+import M0003 from '../../migrations/0003_agency.sql';
 
 const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0001_init.sql', sql: M0001 },
   { name: '0002_upgrade.sql', sql: M0002 },
+  { name: '0003_agency.sql', sql: M0003 },
 ];
 
-const REQUIRED_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts', 'weekly_reports'];
+const REQUIRED_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts', 'weekly_reports', 'clients', 'risk_findings', 'client_reports', 'members'];
+
+const INIT_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts'];
 
 let ready: Promise<void> | null = null;
 
@@ -49,7 +53,7 @@ async function applyPending(env: Env): Promise<void> {
   for (const m of MIGRATIONS) {
     // 0001 は過去に自動作成され記録だけ無い場合があるので、テーブルが揃っていれば記録のみ追加
     if (applied.has(m.name)) continue;
-    if (m.name === '0001_init.sql' && !missing.some((t) => t !== 'weekly_reports')) {
+    if (m.name === '0001_init.sql' && !missing.some((t) => INIT_TABLES.includes(t))) {
       await env.DB.prepare('INSERT OR IGNORE INTO d1_migrations (name) VALUES (?)').bind(m.name).run();
       continue;
     }

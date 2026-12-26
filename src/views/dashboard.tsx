@@ -1,20 +1,18 @@
 import type { FC } from 'hono/jsx';
-import type { HistoryRow, TargetRow } from '../env';
-import { describeInterval, type Plan } from '../lib/plans';
+import type { ClientRow, HistoryRow, TargetRow } from '../env';
+import { countDomains } from '../lib/domains';
+import { describeInterval, maxPages, PAGES_PER_DOMAIN, type Plan } from '../lib/plans';
 import { formatJst } from '../lib/util';
 import { AppShell } from './app-shell';
+import { RoleSelect, SLOT_FLASH } from './clients';
 import { Alert, Icon, jsonForScript } from './layout';
-import { IMPORTANCE, KeywordBadge, parseTags, PriceBadge, Toast } from './parts';
+import { IMPORTANCE, KeywordBadge, parseTags, PriceBadge, RoleBadge, Toast } from './parts';
 
 export type TimelineRow = HistoryRow & { target_name: string; target_url: string };
 
-const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string; body: string }> = {
-  registered: { kind: 'success', title: '新しいLPを監視対象に追加しました', body: '右上の「即時パトロール実行」を押すと、待たずに初回データを保存できます。' },
-  deleted: { kind: 'info', title: '監視URLの削除が完了しました', body: '指定されたターゲットのパトロールを停止し、空き枠を作成しました。' },
-  invalid_url: { kind: 'error', title: 'URLの形式エラー', body: '有効なURL（http:// または https:// から始まるもの）を入力してください。' },
-  invalid_selector: { kind: 'error', title: 'CSSセレクタの形式エラー', body: '例：.price-box / #main-catchcopy / main h2 のような形式で入力してください。' },
-  limit: { kind: 'error', title: '登録スロット上限エラー', body: '現在のプランの上限を超えています。不要なURLを削除するかプラン変更をご検討ください。' },
-  insert: { kind: 'error', title: 'データベース登録エラー', body: '登録処理中に予期せぬエラーが発生しました。' },
+const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string; body?: string }> = {
+  deleted: { kind: 'info', title: '監視を終了し、検知履歴を削除しました' },
+  ...SLOT_FLASH,
   delete: { kind: 'error', title: 'データベース削除エラー', body: '紐づくデータの削除に失敗しました。' },
 };
 
@@ -33,14 +31,20 @@ export const DashboardPage: FC<{
   contractUntil: number | null;
   weekChanges: number;
   importance: string | null;
+  clients: ClientRow[];
+  clientId: number | null;
+  openRisks: number;
   latestWeekly: { headline: string; share_token: string; created_at: number; change_count: number } | null;
 }> = (p) => {
   const count = p.targets.length;
-  const full = count >= p.plan.maxTargets;
+  const domains = countDomains(p.targets.map((t) => t.target_url));
+  const full = count >= maxPages(p.plan);
+  const shownTargets = p.clientId ? p.targets.filter((t) => t.client_id === p.clientId) : p.targets;
+  const clientName = new Map(p.clients.map((c) => [c.id, c.name]));
   const totalPages = Math.max(1, Math.ceil(p.totalHistories / p.perPage));
   const offset = (p.page - 1) * p.perPage;
   const flash = p.flash ? FLASH[p.flash] : undefined;
-  const filterParam = `${p.filterId ? `&filter_id=${p.filterId}` : ''}${p.importance ? `&imp=${p.importance}` : ''}`;
+  const filterParam = `${p.clientId ? `&client_id=${p.clientId}` : ''}${p.filterId ? `&filter_id=${p.filterId}` : ''}${p.importance ? `&imp=${p.importance}` : ''}`;
   const erroring = p.targets.filter((t) => t.last_error).length;
 
   return (
@@ -57,19 +61,19 @@ export const DashboardPage: FC<{
           class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold py-2 px-3 sm:px-4 rounded-xl shadow-lg shadow-indigo-500/20 transition flex items-center gap-1.5 active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <Icon name="bolt" id="patrol-icon" />
-          <span id="patrol-text" class="hidden sm:inline">即時パトロール実行</span>
+          <span id="patrol-text" class="hidden sm:inline">今すぐチェック</span>
         </button>
       }
     >
       <div class="bg-gradient-to-b from-slate-900 to-slate-950 pb-20 pt-10 border-b border-slate-900 relative">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 relative z-10">
           <div>
-            <h1 class="text-2xl font-bold text-white tracking-tight">コントロールパネル</h1>
-            <p class="mt-1 text-sm text-slate-400">登録されたLPの監視状況と、最新の変更検知レポートを一元管理します。</p>
+            <h1 class="text-2xl font-bold text-white tracking-tight">ダッシュボード</h1>
+            <p class="mt-1 text-sm text-slate-400">監視中のページの状況と、見つかった変更をまとめて確認できます。</p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800/50 border border-slate-700/50 text-[10px] text-slate-300 font-medium">
                 <Icon name="clock" class="w-3.5 h-3.5 text-blue-400" />
-                自動パトロールは{describeInterval()}実行されます
+                {describeInterval()}、自動でチェックします
               </span>
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800/50 border border-slate-700/50 text-[10px] text-slate-300 font-medium">
                 <Icon name="eye" class="w-3.5 h-3.5 text-indigo-400" />
@@ -88,18 +92,20 @@ export const DashboardPage: FC<{
 
       <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-10 pb-12 relative z-20">
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <Stat icon="eye" tone="blue" label="監視中のLP数" value={String(count)} unit={`/ ${p.plan.maxTargets} slots`} />
+          <Stat icon="eye" tone="blue" label="監視中のドメイン" value={String(domains)} unit={`/ ${p.plan.maxDomains}（${count}ページ）`} />
           <Stat icon="bell" tone="emerald" label="直近7日の変更" value={String(p.weekChanges)} unit="件" />
-          <Stat icon="check" tone="emerald" label="トータル検知数" value={String(p.totalAlerts)} unit="件" />
+          <a href="/risks" class="block rounded-2xl hover:ring-1 hover:ring-emerald-500/40">
+            <Stat icon="check" tone="emerald" label="未対応の表示チェック" value={String(p.openRisks)} unit="件" />
+          </a>
           <div class="bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-xl border border-slate-800/80 flex items-center gap-3 sm:gap-4 min-w-0 col-span-2 lg:col-span-1">
             <div class={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 rounded-xl flex items-center justify-center border ${erroring ? 'bg-red-500/10 text-red-400 border-red-500/10' : 'bg-amber-500/10 text-amber-400 border-amber-500/10'}`}>
               <Icon name="bolt" class="w-6 h-6" />
             </div>
             <div>
-              <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">クローラー状況</p>
+              <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">自動チェックの状況</p>
               <p class="text-xs font-bold text-slate-300 mt-2 flex items-center gap-1.5 bg-slate-950/60 px-2.5 py-1 border border-slate-800 rounded-lg">
                 <span class={`w-1.5 h-1.5 rounded-full animate-pulse ${erroring ? 'bg-red-400' : 'bg-emerald-400'}`}></span>
-                {erroring ? `${erroring}件で取得エラーあり` : 'パトロール正常稼働中'}
+                {erroring ? `${erroring}件で取得エラーあり` : '正常に動いています'}
               </p>
             </div>
           </div>
@@ -117,15 +123,30 @@ export const DashboardPage: FC<{
             <div class="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-2xl">
               <h2 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
                 <Icon name="plus" class="w-4 h-4 text-emerald-400" />
-                新規パトロールLP登録
+                監視するページを登録
               </h2>
               <form method="post" action="/dashboard/targets" class="space-y-4" data-preview-form>
-                <Field label="識別名称 / クライアント名" name="target_name" placeholder="例：A社 リスティング用夏キャンペーンLP" required maxlength={120} />
-                <Field label="ターゲットURL" name="target_url" type="url" placeholder="https://example.com/campaign/lp" required data="url" />
+                <Field label="ページの名前" name="target_name" placeholder="例：A社 リスティング用夏キャンペーンLP" required maxlength={120} />
+                <Field label="URL" name="target_url" type="url" placeholder="https://example.com/campaign/lp" required data="url" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+                  <div>
+                    <label class={FIELD_LABEL} for="f-client">クライアント</label>
+                    <select id="f-client" name="client_id" class={FIELD_INPUT}>
+                      <option value="">未設定</option>
+                      {p.clients.map((c) => (
+                        <option value={String(c.id)} selected={c.id === p.clientId}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label class={FIELD_LABEL} for="f-role">種類</label>
+                    <RoleSelect id="f-role" class={FIELD_INPUT} />
+                  </div>
+                </div>
                 <div>
-                  <Field label="特定エリア抽出 (CSSセレクタ)" name="selector" placeholder="例：.price-box や #main-catchcopy" maxlength={200} data="selector" />
+                  <Field label="監視する範囲（CSSセレクタ・任意）" name="selector" placeholder="例：.price-box や #main-catchcopy" maxlength={200} data="selector" />
                   <p class="text-[9px] text-slate-500 mt-1.5 leading-normal">
-                    💡 空欄時はページ全体を監視。クラスは「.」、IDは「#」を先頭に。「main h2」「.a, .b」のような指定も可能です。
+                    空欄ならページ全体を監視します。クラスは「.」、IDは「#」を先頭につけます。
                   </p>
                 </div>
                 <button
@@ -141,9 +162,12 @@ export const DashboardPage: FC<{
                   disabled={full}
                   class="w-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-600 disabled:cursor-not-allowed text-slate-950 font-bold py-2.5 px-4 rounded-xl transition shadow-lg text-xs flex justify-center items-center gap-1.5 active:scale-[0.99]"
                 >
-                  {full ? `上限（${p.plan.maxTargets}件）に達しています` : '監視パトロールを展開'}
+                  {full ? '登録できるページ数の上限です' : '監視を始める'}
                   {!full && <Icon name="arrow-right" class="w-3.5 h-3.5" />}
                 </button>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                  {p.plan.label}プランは{p.plan.maxDomains}ドメインまで、1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。複数ページは<a href="/clients" class="text-emerald-400 underline underline-offset-2">クライアント画面</a>からまとめて登録できます。
+                </p>
               </form>
             </div>
 
@@ -151,24 +175,24 @@ export const DashboardPage: FC<{
               <div class="flex justify-between items-center mb-4 border-b border-slate-800 pb-3">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2">
                   <Icon name="list" class="w-4 h-4 text-slate-400" />
-                  現在パトロール中のLP
+                  監視中のページ
                 </h2>
                 <span class="text-[10px] font-mono bg-slate-950 border border-slate-800 text-slate-400 px-2 py-0.5 rounded-md font-bold">
-                  {count}/{p.plan.maxTargets}
+                  {shownTargets.length}
                 </span>
               </div>
               <div class="space-y-3 max-h-[520px] overflow-y-auto pr-1">
                 {p.targets.length === 0 ? (
                   <div class="py-4">
-                    <p class="text-xs font-bold text-slate-300 mb-3">はじめての方へ：3ステップで監視を開始</p>
-                    <ol class="space-y-2.5 text-[11px] text-slate-400 leading-relaxed">
-                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">1</span>上のフォームに競合LPのURLを入力し、「抽出テスト」で監視される文字を確認</li>
-                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">2</span>「監視パトロールを展開」で登録し、右上の「即時パトロール実行」で初回データを保存</li>
-                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">3</span>LP名をクリックして、キーワードアラートや除外ルールを設定（任意）</li>
+                    <p class="text-xs font-bold text-slate-300 mb-3">はじめての方へ：3ステップで最初のレポートまで</p>
+                    <ol class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">1</span><span><a href="/clients" class="text-emerald-400 underline underline-offset-2">クライアント</a>を追加する（自社の商品名でもかまいません）</span></li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">2</span><span>自社LPと競合LPのURLを登録し、「まとめてチェック」を押す</span></li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">3</span><span>訴求の比較表を確認し、「提出用レポートを作る」を押す</span></li>
                     </ol>
                   </div>
                 ) : (
-                  p.targets.map((t) => <TargetCard t={t} />)
+                  shownTargets.map((t) => <TargetCard t={t} client={t.client_id ? clientName.get(t.client_id) : undefined} />)
                 )}
               </div>
             </div>
@@ -180,9 +204,17 @@ export const DashboardPage: FC<{
               <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-6 gap-4 border-b border-slate-800 pb-4">
                 <h2 class="text-sm font-bold text-white flex items-center gap-2">
                   <Icon name="bell" class="w-4 h-4 text-red-500" />
-                  サイレント修正タイムライン
+                  見つかった変更
                 </h2>
-                <form method="get" action="/dashboard" class="w-full sm:w-auto flex flex-col sm:flex-row gap-2">
+                <form method="get" action="/dashboard" class="w-full sm:w-auto flex flex-col sm:flex-row sm:flex-wrap sm:justify-end gap-2">
+                  {p.clients.length > 0 && (
+                    <select name="client_id" data-autosubmit aria-label="クライアント" class="w-full sm:w-auto sm:max-w-44 bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer">
+                      <option value="">すべてのクライアント</option>
+                      {p.clients.map((c) => (
+                        <option value={String(c.id)} selected={p.clientId === c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     name="imp"
                     data-autosubmit
@@ -195,12 +227,12 @@ export const DashboardPage: FC<{
                   <select
                     name="filter_id"
                     data-autosubmit
-                    class="w-full sm:w-auto bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
+                    class="w-full sm:w-auto sm:max-w-44 bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer"
                   >
-                    <option value="">🌐 すべてのLP履歴を表示</option>
-                    {p.targets.map((t) => (
+                    <option value="">すべてのページ</option>
+                    {shownTargets.map((t) => (
                       <option value={String(t.id)} selected={p.filterId === t.id}>
-                        🔍 {t.target_name} のみ
+                        {t.target_name}
                       </option>
                     ))}
                   </select>
@@ -223,9 +255,9 @@ export const DashboardPage: FC<{
                     <div class="w-14 h-14 bg-slate-950 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-slate-800">
                       <Icon name="shield" class="w-6 h-6 text-slate-600" />
                     </div>
-                    <h3 class="text-xs font-bold text-slate-400">現在、該当する修正アラートはありません</h3>
+                    <h3 class="text-xs font-bold text-slate-400">該当する変更はありません</h3>
                     <p class="text-[11px] text-slate-500 mt-2 leading-relaxed max-w-xs mx-auto">
-                      右上の「即時パトロール実行」ボタンを押すと、登録されたLPの変更を検知してレポートを作成します。
+                      ページが変わると、ここにAIの要約つきで表示されます。
                     </p>
                   </div>
                 ) : (
@@ -284,9 +316,13 @@ const Stat: FC<{ icon: 'eye' | 'check' | 'bell'; tone: 'blue' | 'emerald'; label
   </div>
 );
 
+const FIELD_LABEL = 'block text-[11px] font-bold text-slate-300 mb-1.5';
+const FIELD_INPUT =
+  'w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-xs text-slate-100 transition';
+
 const Field: FC<{ label: string; name: string; type?: string; placeholder?: string; required?: boolean; maxlength?: number; data?: 'url' | 'selector' }> = (p) => (
   <div>
-    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5" for={`f-${p.name}`}>
+    <label class={FIELD_LABEL} for={`f-${p.name}`}>
       {p.label}
     </label>
     <input
@@ -303,7 +339,7 @@ const Field: FC<{ label: string; name: string; type?: string; placeholder?: stri
   </div>
 );
 
-const TargetCard: FC<{ t: TargetRow }> = ({ t }) => (
+const TargetCard: FC<{ t: TargetRow; client?: string }> = ({ t, client }) => (
   <div class="p-3.5 bg-slate-950 hover:bg-slate-900/60 rounded-xl border border-slate-800/60 transition-colors relative" data-target-id={String(t.id)}>
     <div class="flex justify-between items-start gap-2 pr-16">
       <a href={`/targets/${t.id}`} class="font-bold text-slate-200 hover:text-emerald-300 text-xs truncate underline decoration-slate-700 underline-offset-4">{t.target_name}</a>
@@ -330,6 +366,10 @@ const TargetCard: FC<{ t: TargetRow }> = ({ t }) => (
     <a href={t.target_url} target="_blank" rel="noopener noreferrer" class="text-[11px] text-slate-500 hover:text-emerald-400 truncate block mt-1 transition-colors pr-6 font-mono">
       {t.target_url}
     </a>
+    <div class="flex items-center gap-1.5 mt-2 min-w-0">
+      <RoleBadge role={t.role} />
+      {client && <a href={`/clients/${t.client_id}`} class="text-[11px] text-slate-400 hover:text-emerald-300 truncate">{client}</a>}
+    </div>
     {(t.paused || t.keywords || t.ignore_rules || t.public_token) && (
       <div class="flex flex-wrap gap-1 mt-2">
         {!!t.paused && <span class="text-[9px] font-bold text-slate-300 bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded">一時停止中</span>}
@@ -379,7 +419,7 @@ const TimelineItem: FC<{ h: TimelineRow; appUrl: string }> = ({ h, appUrl }) => 
               <span
                 class={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold border tracking-wider uppercase ${baseline ? 'bg-slate-500/10 text-slate-400 border-slate-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'}`}
               >
-                {baseline ? 'Start Watch' : 'Diff Detected'}
+                {baseline ? '監視開始' : '変更あり'}
               </span>
               {imp && <span class={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border ${imp.cls}`}>{imp.label}</span>}
               {!baseline && <PriceBadge before={h.prices_before} after={h.prices_after} />}
@@ -430,7 +470,7 @@ const TimelineItem: FC<{ h: TimelineRow; appUrl: string }> = ({ h, appUrl }) => 
               <>
                 <div class="w-1.5 h-1.5 rounded-full bg-slate-500"></div>
                 ステータス:
-                <span class="font-mono text-slate-400 font-bold bg-slate-900/60 px-1.5 py-0.5 border border-slate-800 rounded">データ蓄積待ち...</span>
+                <span class="font-mono text-slate-400 font-bold bg-slate-900/60 px-1.5 py-0.5 border border-slate-800 rounded">次の変更を待っています</span>
               </>
             ) : (
               <>

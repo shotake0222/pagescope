@@ -15,16 +15,25 @@ export const PublicTargetPage: FC<{
   priceSeries: PricePointSeries[];
   weeks: { label: string; count: number }[];
   ownerCompany: string;
+  logoKey: string | null;
 }> = (p) => {
   const prices = parsePrices(p.t.last_prices);
   const changes = p.histories.filter((h) => !h.is_baseline);
   return (
-    <Layout title={`${p.t.target_name} 競合LPモニタリング - PageScope`} noindex head={<script src="/assets/share.js" defer></script>}>
+    <Layout title={`${p.t.target_name} 競合LPモニタリング${p.ownerCompany ? '' : ' - PageScope'}`} noindex head={<script src="/assets/share.js" defer></script>}>
       <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50 px-4 py-3 sm:px-6 print-plain">
         <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <LogoMark size="sm" />
-            <Wordmark class="text-sm" />
+            {p.logoKey ? (
+              <img src={`/brand/${p.logoKey}`} alt={p.ownerCompany} class="bg-white rounded p-1 max-h-9 max-w-[160px] object-contain" />
+            ) : p.ownerCompany ? (
+              <span class="text-sm font-bold text-white truncate">{p.ownerCompany}</span>
+            ) : (
+              <>
+                <LogoMark size="sm" />
+                <Wordmark class="text-sm" />
+              </>
+            )}
             <span class="text-[10px] bg-sky-500/10 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded font-mono font-bold uppercase tracking-wider hidden sm:inline">Monitoring Report</span>
           </div>
           <button type="button" data-print class="no-print bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-600 transition flex items-center gap-1.5">
@@ -97,7 +106,7 @@ export const PublicTargetPage: FC<{
         </Card>
       </main>
       <footer class="no-print text-center py-10 text-[11px] text-slate-600">
-        🔍 競合LPのサイレント修正を自動パトロール：<a href="/" class="text-emerald-500 hover:underline">PageScope</a>
+        {!p.ownerCompany && <a href="/" class="text-emerald-500 hover:underline">PageScope</a>}
       </footer>
     </Layout>
   );

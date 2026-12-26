@@ -112,6 +112,92 @@
     });
   });
 
+  // 時間のかかる送信（レポート作成・分析）は、二重送信を防いで進行中であることを示す
+  document.querySelectorAll('form[data-busy]').forEach((f) => {
+    f.addEventListener('submit', () => {
+      const b = f.querySelector('button[type="submit"]');
+      setTimeout(() => (b.disabled = true));
+      b.textContent = f.getAttribute('data-busy');
+      showToast(f.getAttribute('data-busy'), '1分ほどかかることがあります。このままお待ちください。', 'warning');
+    });
+  });
+
+  // 訴求カルテの再分析
+  document.querySelectorAll('[data-analyze]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const labelText = b.textContent;
+      b.disabled = true;
+      b.textContent = '分析しています…';
+      try {
+        const res = await fetch('/api/analyze/' + b.getAttribute('data-analyze'), { method: 'POST', headers: { Accept: 'application/json' } });
+        const d = await res.json();
+        showToast(d.ok ? '分析を更新しました' : '分析できませんでした', d.ok ? '' : d.message || d.error, d.ok ? 'success' : 'error');
+        if (d.ok) return void setTimeout(() => location.reload(), 900);
+      } catch {
+        showToast('通信エラーが発生しました', 'もう一度お試しください。', 'error');
+      }
+      b.disabled = false;
+      b.textContent = labelText;
+    });
+  });
+
+  // 監視候補ページの検出 → 選んだものを登録欄に追加
+  const dRun = document.querySelector('[data-discover-run]');
+  if (dRun) {
+    const dUrl = document.querySelector('[data-discover-url]');
+    const dOut = document.querySelector('[data-discover-output]');
+    const lines = document.querySelector('[data-bulk-lines]');
+    dUrl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dRun.click();
+      }
+    });
+    dRun.addEventListener('click', async () => {
+      dRun.disabled = true;
+      dOut.className = 'mt-3';
+      dOut.replaceChildren(el('p', 'text-xs text-slate-400', 'ページを探しています…'));
+      try {
+        const res = await fetch('/api/discover', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ url: dUrl.value }) });
+        const d = await res.json();
+        if (!d.ok) {
+          dOut.replaceChildren(el('p', 'text-xs text-red-300', d.error || 'ページを取得できませんでした。'));
+          return;
+        }
+        const list = el('ul', 'space-y-1.5 max-h-64 overflow-y-auto pr-1');
+        d.pages.forEach((p) => {
+          const li = el('li');
+          const lab = el('label', 'flex items-start gap-2 text-xs text-slate-200 cursor-pointer');
+          const cb = el('input', 'mt-0.5 accent-emerald-500');
+          cb.type = 'checkbox';
+          cb.value = p.url;
+          cb.dataset.label = p.label;
+          const body = el('span', 'min-w-0');
+          body.appendChild(el('span', 'font-bold', p.label));
+          body.appendChild(el('span', 'text-slate-400', '（' + p.kind + '）'));
+          body.appendChild(el('span', 'block font-mono text-[11px] text-slate-500 break-all', p.url));
+          lab.append(cb, body);
+          li.appendChild(lab);
+          list.appendChild(li);
+        });
+        const add = el('button', 'mt-3 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 px-3 rounded-lg text-xs', '選んだページを登録欄に入れる');
+        add.type = 'button';
+        add.addEventListener('click', () => {
+          const host = (u) => new URL(u).hostname.replace(/^www\./, '');
+          const rows = [...list.querySelectorAll('input:checked')].map((cb) => (cb.dataset.label === '入力したページ' ? host(cb.value) : host(cb.value) + ' ' + cb.dataset.label).replace(/,/g, ' ') + ', ' + cb.value);
+          if (!rows.length) return showToast('ページを選んでください', '', 'warning');
+          lines.value = [lines.value.trim(), ...rows].filter(Boolean).join('\n');
+          lines.focus();
+        });
+        dOut.replaceChildren(list, add);
+      } catch {
+        dOut.replaceChildren(el('p', 'text-xs text-red-300', '通信エラーが発生しました。'));
+      } finally {
+        dRun.disabled = false;
+      }
+    });
+  }
+
   async function patrolOne(id) {
     const res = await fetch('/api/patrol/' + id, { method: 'POST', headers: { Accept: 'application/json' } });
     if (res.status === 401) {
@@ -138,7 +224,7 @@
   async function run(ids) {
     const results = [];
     for (let i = 0; i < ids.length; i++) {
-      setBusy(true, 'AIがパトロール中... (' + (i + 1) + '/' + ids.length + ')');
+      setBusy(true, 'チェック中… (' + (i + 1) + '/' + ids.length + ')');
       try {
         results.push(await patrolOne(ids[i]));
       } catch (e) {

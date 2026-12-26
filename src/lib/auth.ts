@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import bcrypt from 'bcryptjs';
-import type { AppEnv, Env, UserRow } from '../env';
+import type { AppEnv, Env, MemberRow, UserRow } from '../env';
 import { nowSec, randomHex, safeEqual, sha256Hex } from './util';
 
 const enc = new TextEncoder();
@@ -79,11 +79,11 @@ function cookieOpts(c: Context, maxAge: number) {
   return { httpOnly: true, secure, sameSite: 'Lax' as const, path: '/', maxAge };
 }
 
-export async function createSession(c: Context<AppEnv>, kind: 'user' | 'admin', userId: number | null) {
+export async function createSession(c: Context<AppEnv>, kind: 'user' | 'admin', userId: number | null, memberId: number | null = null) {
   const token = randomHex(32);
   const ttl = kind === 'admin' ? ADMIN_TTL : USER_TTL;
-  await c.env.DB.prepare('INSERT INTO sessions (id, user_id, kind, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256Hex(token), userId, kind, nowSec() + ttl)
+  await c.env.DB.prepare('INSERT INTO sessions (id, user_id, kind, expires_at, member_id) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(token), userId, kind, nowSec() + ttl, memberId)
     .run();
   setCookie(c, kind === 'admin' ? ADMIN_COOKIE : USER_COOKIE, token, cookieOpts(c, ttl));
 }
@@ -97,21 +97,33 @@ export async function destroySession(c: Context<AppEnv>, kind: 'user' | 'admin')
   deleteCookie(c, name, { path: '/' });
 }
 
-/** ユーザーの全セッションを無効化（パスワード変更時など） */
+/** 契約者本人の全セッションを無効化（パスワード変更時など。メンバーのログインには影響しない） */
 export async function destroyUserSessions(env: Env, userId: number) {
-  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND kind = 'user'").bind(userId).run();
+  await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND kind = 'user' AND member_id IS NULL").bind(userId).run();
 }
 
-export async function getSessionUser(c: Context<AppEnv>): Promise<UserRow | null> {
+export async function destroyMemberSessions(env: Env, memberId: number) {
+  await env.DB.prepare('DELETE FROM sessions WHERE member_id = ?').bind(memberId).run();
+}
+
+async function loadSession(c: Context<AppEnv>): Promise<{ user: UserRow; member: MemberRow | null } | null> {
   const token = getCookie(c, USER_COOKIE);
   if (!token) return null;
   const row = await c.env.DB.prepare(
-    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.*, s.member_id AS session_member_id FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id = ? AND s.kind = 'user' AND s.expires_at > ?`,
   )
     .bind(await sha256Hex(token), nowSec())
-    .first<UserRow>();
-  return row ?? null;
+    .first<UserRow & { session_member_id: number | null }>();
+  if (!row) return null;
+  if (!row.session_member_id) return { user: row, member: null };
+  const member = await c.env.DB.prepare('SELECT * FROM members WHERE id = ? AND user_id = ?').bind(row.session_member_id, row.id).first<MemberRow>();
+  return member ? { user: row, member } : null;
+}
+
+/** ログイン中の契約（メンバーでログインしている場合も契約者の行を返す） */
+export async function getSessionUser(c: Context<AppEnv>): Promise<UserRow | null> {
+  return (await loadSession(c))?.user ?? null;
 }
 
 export async function isAdmin(c: Context<AppEnv>): Promise<boolean> {
@@ -126,12 +138,19 @@ export async function isAdmin(c: Context<AppEnv>): Promise<boolean> {
 }
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const user = await getSessionUser(c);
-  if (!user) {
+  const s = await loadSession(c);
+  if (!s) {
     if (c.req.path.startsWith('/api/')) return c.json({ error: 'ログインが必要です。' }, 401);
     return c.redirect('/login');
   }
-  c.set('user', user);
+  c.set('user', s.user);
+  c.set('member', s.member);
+  await next();
+};
+
+/** 契約・メンバー管理など、契約者本人だけができる操作 */
+export const requireOwner: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get('member')) return c.redirect('/settings?msg=owner_only');
   await next();
 };
 

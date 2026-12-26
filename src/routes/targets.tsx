@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import type { AppEnv, TargetRow } from '../env';
+import type { AppEnv, ClientRow, RiskRow, TargetRow } from '../env';
 import { rateLimitHit, requireUser } from '../lib/auth';
+import { checkSlot } from '../lib/domains';
 import { fetchAndExtract, FetchError, normalizeSelector, validateSelector } from '../lib/extract';
 import { mailEnabled } from '../lib/notify';
 import { getPlan } from '../lib/plans';
@@ -10,6 +11,7 @@ import { applyIgnoreRules, invalidRules, parseKeywordHits, parseRuleLines, prese
 import { formatJst, normalizeUrl, nowSec, randomHex } from '../lib/util';
 import type { PricePointSeries } from '../views/charts';
 import { TargetPage, type TargetHistory } from '../views/target';
+import { normalizeRole, ownClientId } from './app';
 
 export const targetRoutes = new Hono<AppEnv>();
 targetRoutes.use('/targets/*', requireUser);
@@ -58,7 +60,7 @@ targetRoutes.get('/targets/:id', async (c) => {
   const user = c.get('user');
   const t = await ownTarget(c);
   if (!t) return c.redirect('/dashboard');
-  const [{ results: histories }, counts, { results: times }] = await Promise.all([
+  const [{ results: histories }, counts, { results: times }, { results: clients }, { results: risks }] = await Promise.all([
     c.env.DB.prepare(
       `SELECT id, target_id, ai_summary, ai_importance, ai_tags, screenshot_key, share_token, is_baseline, added_chars, removed_chars,
               detected_at, prices_before, prices_after, keyword_hits, notified_at
@@ -70,12 +72,16 @@ targetRoutes.get('/targets/:id', async (c) => {
     c.env.DB.prepare('SELECT detected_at FROM diff_histories WHERE target_id = ? AND is_baseline = 0 AND detected_at >= ?')
       .bind(t.id, nowSec() - 13 * 7 * 86400)
       .all<{ detected_at: number }>(),
+    c.env.DB.prepare('SELECT * FROM clients WHERE user_id = ? ORDER BY name').bind(user.id).all<ClientRow>(),
+    c.env.DB.prepare("SELECT * FROM risk_findings WHERE target_id = ? AND status = 'open' ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id DESC")
+      .bind(t.id)
+      .all<RiskRow>(),
   ]);
   const filtered = t.last_content ? applyIgnoreRules(t.last_content, t.ignore_rules) : '';
   c.header('Cache-Control', 'no-store');
   return c.html(
     <TargetPage
-      email={user.email}
+      email={(c.get('member') ?? user).email}
       plan={getPlan(user.plan_type)}
       contractUntil={user.contract_until}
       t={t}
@@ -87,6 +93,8 @@ targetRoutes.get('/targets/:id', async (c) => {
       presentKeywords={filtered ? presentKeywords(filtered, t.keywords) : []}
       mailEnabled={mailEnabled(c.env)}
       notifyMode={user.notify_mode}
+      clients={clients}
+      risks={risks}
       appUrl={new URL(c.req.url).origin}
       flash={c.req.query('msg')}
     />,
@@ -111,14 +119,21 @@ targetRoutes.post('/targets/:id', async (c) => {
   if (!validateSelector(selector)) return c.redirect(`/targets/${t.id}?msg=invalid_selector`);
   if (invalidRules(rules).length) return c.redirect(`/targets/${t.id}?msg=invalid_rule`);
 
+  if (url !== t.target_url) {
+    const { results } = await c.env.DB.prepare('SELECT target_url FROM watch_targets WHERE user_id = ? AND id <> ?').bind(t.user_id, t.id).all<{ target_url: string }>();
+    const slot = checkSlot(getPlan(c.get('user').plan_type), results.map((r) => r.target_url), url);
+    if (slot !== 'ok') return c.redirect(`/targets/${t.id}?msg=${slot}`);
+  }
+  const clientId = await ownClientId(c.env, t.user_id, body.client_id);
+
   // URL・監視エリアが変わったら基準を取り直す（無関係な差分を「変更」として検知しないため）
   const rebaseline = url !== t.target_url || selector !== t.selector;
   await c.env.DB.prepare(
-    `UPDATE watch_targets SET target_name = ?, target_url = ?, selector = ?, ignore_rules = ?, keywords = ?, notify = ?
-       ${rebaseline ? ', last_hash = NULL, last_content = NULL, last_prices = NULL, last_error = NULL' : ''}
+    `UPDATE watch_targets SET target_name = ?, target_url = ?, selector = ?, ignore_rules = ?, keywords = ?, notify = ?, client_id = ?, role = ?, risk_check = ?
+       ${rebaseline ? ', last_hash = NULL, last_content = NULL, last_prices = NULL, last_error = NULL, profile = NULL, profiled_at = NULL' : ''}
      WHERE id = ?`,
   )
-    .bind(name || new URL(url).hostname, url, selector, rules.join('\n'), keywords, body.notify ? 1 : 0, t.id)
+    .bind(name || new URL(url).hostname, url, selector, rules.join('\n'), keywords, body.notify ? 1 : 0, clientId, normalizeRole(body.role), body.risk_check ? 1 : 0, t.id)
     .run();
   return c.redirect(`/targets/${t.id}?msg=${rebaseline ? 'rebaseline' : 'saved'}`);
 });
@@ -139,7 +154,8 @@ targetRoutes.post('/targets/:id/share', async (c) => {
 });
 
 const csvCell = (v: unknown) => {
-  const s = String(v ?? '');
+  let s = String(v ?? '');
+  if (/^[=+\-@\t]/.test(s)) s = `'${s}`; // 表計算ソフトで数式として実行されないようにする
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

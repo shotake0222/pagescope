@@ -1,7 +1,7 @@
 import type { FC } from 'hono/jsx';
-import type { UserRow } from '../env';
+import type { MemberRow, UserRow } from '../env';
 import { MAX_EXTRA_RECIPIENTS } from '../lib/notify';
-import { describeInterval, type Plan } from '../lib/plans';
+import { describeInterval, MAX_MEMBERS, PAGES_PER_DOMAIN, type Plan } from '../lib/plans';
 import { formatJst } from '../lib/util';
 import { AppShell } from './app-shell';
 import { Alert, Icon } from './layout';
@@ -16,32 +16,51 @@ const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string 
   test_ok: { kind: 'success', title: 'テストメールを送信しました。受信箱（迷惑メールフォルダも）をご確認ください。' },
   test_ng: { kind: 'error', title: 'テストメールの送信に失敗しました。時間をおいて再度お試しください。' },
   mail_disabled: { kind: 'info', title: 'メール通知は運営側の設定完了後にご利用いただけます。' },
-  profile_ok: { kind: 'success', title: 'アカウント情報を保存しました。' },
+  profile_ok: { kind: 'success', title: '提出物の表示設定を保存しました。' },
+  logo_size: { kind: 'error', title: 'ロゴ画像は500KB以下にしてください。' },
+  logo_type: { kind: 'error', title: 'ロゴ画像は PNG・JPEG・WebP のいずれかにしてください。' },
+  member_invalid: { kind: 'error', title: 'メンバーのメールアドレスを正しく入力してください。' },
+  member_exists: { kind: 'error', title: 'このメールアドレスはすでに使われています。' },
+  member_limit: { kind: 'error', title: `メンバーは${MAX_MEMBERS}人まで追加できます。` },
+  member_deleted: { kind: 'info', title: 'メンバーを削除しました。以後ログインできません。' },
+  owner_only: { kind: 'error', title: 'この操作は契約者本人だけが行えます。' },
 };
 
 const input =
   'w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-xs text-slate-100 transition';
-const label = 'block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5';
+const label = 'block text-xs font-bold text-slate-300 mb-1.5';
 
-export const SettingsPage: FC<{ user: UserRow; plan: Plan; mailEnabled: boolean; flash?: string }> = (p) => {
+export const SettingsPage: FC<{ user: UserRow; member: MemberRow | null; members: MemberRow[]; plan: Plan; mailEnabled: boolean; flash?: string; issued?: { email: string; password: string } }> = (p) => {
   const flash = p.flash ? FLASH[p.flash] : undefined;
   const u = p.user;
   return (
-    <AppShell title="アカウント設定" email={u.email} active="settings" contractUntil={u.contract_until}>
+    <AppShell title="設定" email={(p.member ?? u).email} active="settings" contractUntil={u.contract_until}>
       <main class="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
-        <h1 class="text-2xl font-bold text-white">アカウント設定</h1>
+        <h1 class="text-2xl font-bold text-white">設定</h1>
         {flash && <Alert kind={flash.kind} title={flash.title} />}
+        {p.issued && (
+          <div class="bg-emerald-500/10 border border-emerald-500/40 rounded-2xl p-5" role="status">
+            <p class="text-sm font-bold text-emerald-300">メンバーのログイン情報を発行しました</p>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">この画面を閉じると、パスワードは再表示できません。コピーして本人に伝えてください。</p>
+            <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dt class="text-slate-400">メール</dt>
+              <dd class="font-mono text-white break-all">{p.issued.email}</dd>
+              <dt class="text-slate-400">パスワード</dt>
+              <dd class="font-mono text-white select-all" data-issued>{p.issued.password}</dd>
+            </dl>
+          </div>
+        )}
 
         <section class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
           <h2 class="text-sm font-bold text-white mb-4">ご契約内容</h2>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <Spec k="プラン" v={p.plan.label} />
-            <Spec k="監視上限" v={`${p.plan.maxTargets}件`} />
+            <Spec k="監視上限" v={`${p.plan.maxDomains}ドメイン`} />
             <Spec k="月額（税別）" v={p.plan.price} />
             <Spec k="契約期限" v={u.contract_until ? formatJst(u.contract_until).slice(0, 10) : '—'} />
           </div>
           <p class="text-[11px] text-slate-500 mt-4">
-            自動パトロールは全プラン共通で{describeInterval()}です。プランの変更・契約更新のご相談は{' '}
+            1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。自動チェックは全プラン共通で{describeInterval()}です。プランの変更・契約更新のご相談は{' '}
             <a href="/#contact" class="text-emerald-400 hover:underline">お問い合わせフォーム</a> からご連絡ください。
           </p>
         </section>
@@ -87,20 +106,73 @@ export const SettingsPage: FC<{ user: UserRow; plan: Plan; mailEnabled: boolean;
           )}
         </section>
 
-        <section class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
-          <h2 class="text-sm font-bold text-white mb-4">アカウント情報</h2>
-          <form method="post" action="/settings/profile" class="space-y-3 max-w-sm">
+        <section id="brand" class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
+          <h2 class="text-sm font-bold text-white">提出物に載せる会社情報</h2>
+          <p class="text-xs text-slate-400 mt-1 mb-4 leading-relaxed">クライアントに出すレポートと共有ページに表示されます。提出用レポートに PageScope の名前は出ません。</p>
+          <form method="post" action="/settings/profile" enctype="multipart/form-data" class="space-y-4 max-w-md">
             <div>
-              <p class={label}>ログインID（メールアドレス）</p>
-              <p class="text-sm text-slate-200 font-mono">{u.email}</p>
-            </div>
-            <div>
-              <label class={label} for="company">会社名・屋号（任意）</label>
+              <label class={label} for="company">会社名・屋号</label>
               <input id="company" name="company_name" value={u.company_name} maxlength={100} class={input} />
             </div>
-            <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2 px-4 rounded-xl text-xs border border-slate-700 transition">保存する</button>
+            <div>
+              <label class={label} for="logo">ロゴ画像（PNG・JPEG・WebP、500KBまで）</label>
+              {u.logo_key && (
+                <div class="flex items-center gap-4 mb-2">
+                  <img src={`/brand/${u.logo_key}`} alt="登録中のロゴ" class="bg-white rounded-lg p-2 max-h-14 max-w-[180px] object-contain" />
+                  <label class="text-xs text-slate-300 flex items-center gap-1.5">
+                    <input type="checkbox" name="remove_logo" value="1" class="accent-emerald-500" />
+                    ロゴを外す
+                  </label>
+                </div>
+              )}
+              <input id="logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-700 file:text-slate-100 file:font-bold" />
+            </div>
+            <div>
+              <label class={label} for="color">レポート上部の色</label>
+              <input id="color" type="color" name="brand_color" value={u.brand_color} class="h-10 w-20 bg-slate-950 border border-slate-800 rounded-lg cursor-pointer" />
+            </div>
+            <button type="submit" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold py-2 px-4 rounded-xl text-xs transition">保存する</button>
           </form>
         </section>
+
+        {!p.member && (
+          <section id="members" class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
+            <h2 class="text-sm font-bold text-white">メンバー（{p.members.length}/{MAX_MEMBERS}人）</h2>
+            <p class="text-xs text-slate-400 mt-1 mb-4 leading-relaxed">同じ契約を、1人ずつ別のログインで使えます。表示チェックの記録には、対応した人の名前が残ります。</p>
+            {p.members.length > 0 && (
+              <ul class="divide-y divide-slate-800 mb-5">
+                {p.members.map((m) => (
+                  <li class="py-3 first:pt-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <p class="text-sm font-bold text-slate-100">{m.name || '（名前なし）'}</p>
+                      <p class="text-xs text-slate-400 font-mono break-all">{m.email}</p>
+                      <p class="text-[11px] text-slate-400">最終ログイン {m.last_login_at ? formatJst(m.last_login_at) : 'なし'}</p>
+                    </div>
+                    <div class="flex gap-4 text-xs">
+                      <form method="post" action={`/settings/members/${m.id}/reset`} data-confirm="新しいパスワードを発行しますか？ いまのパスワードは使えなくなります。">
+                        <button type="submit" class="text-slate-300 hover:text-white underline underline-offset-2">パスワード再発行</button>
+                      </form>
+                      <form method="post" action={`/settings/members/${m.id}/delete`} data-confirm="このメンバーを削除しますか？">
+                        <button type="submit" class="text-red-400 hover:text-red-300 underline underline-offset-2">削除</button>
+                      </form>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form method="post" action="/settings/members" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+              <div>
+                <label class={label} for="m-name">名前</label>
+                <input id="m-name" name="name" maxlength={60} required class={input} />
+              </div>
+              <div>
+                <label class={label} for="m-email">メールアドレス</label>
+                <input id="m-email" type="email" name="email" required class={input} />
+              </div>
+              <button type="submit" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2.5 px-4 rounded-xl text-xs border border-slate-700 transition">追加する</button>
+            </form>
+          </section>
+        )}
 
         <section class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
           <h2 class="text-sm font-bold text-white mb-4 flex items-center gap-2">
@@ -124,6 +196,7 @@ export const SettingsPage: FC<{ user: UserRow; plan: Plan; mailEnabled: boolean;
           </form>
         </section>
       </main>
+      <script src="/assets/confirm.js" defer></script>
     </AppShell>
   );
 };

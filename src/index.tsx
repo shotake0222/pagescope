@@ -7,17 +7,19 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from './env';
 import { hashIterations, sameOriginOnly } from './lib/auth';
 import { runScheduledPatrol } from './lib/patrol';
+import { runMonthlyReports } from './lib/client-report';
 import { runWeeklyReports } from './lib/weekly';
 import { ensureSchema, schemaStatus } from './lib/schema';
 import { randomHex } from './lib/util';
 import { adminRoutes } from './routes/admin';
 import { appRoutes } from './routes/app';
+import { clientRoutes } from './routes/clients';
 import { reportRoutes } from './routes/reports';
 import { targetRoutes } from './routes/targets';
 import { publicRoutes } from './routes/public';
 import { MessagePage } from './views/misc';
 
-// wrangler.jsonc の triggers.crons と一致させること（エントリーファイルからは handler 以外を export できない）
+// 注意: エントリーファイルからは handler 以外を export できない
 /**
  * 週次AIレポートは専用の Cron を使わず、10分ごとの自動パトロールに相乗りする
  * （Workers 無料プランは Cron Trigger がアカウント全体で5個までのため）。
@@ -27,6 +29,13 @@ const WEEKLY_BATCH = 5;
 function isWeeklyWindow(scheduledTimeMs: number): boolean {
   const jst = new Date(scheduledTimeMs + 9 * 3600 * 1000);
   return jst.getUTCDay() === 1 && jst.getUTCHours() >= 9;
+}
+
+/** クライアント提出用の月次レポート：毎月1〜3日の 9:00（JST）以降、先月分がまだのクライアントを少しずつ処理する */
+const MONTHLY_BATCH = 2;
+function isMonthlyWindow(scheduledTimeMs: number): boolean {
+  const jst = new Date(scheduledTimeMs + 9 * 3600 * 1000);
+  return jst.getUTCDate() <= 3 && jst.getUTCHours() >= 9;
 }
 
 const app = new Hono<AppEnv>();
@@ -68,6 +77,7 @@ app.route('/', publicRoutes);
 app.route('/', appRoutes);
 app.route('/', targetRoutes);
 app.route('/', reportRoutes);
+app.route('/', clientRoutes);
 app.route('/', adminRoutes);
 
 app.notFound((c) => c.html(<MessagePage title="ページが見つかりません" body="URLが間違っているか、ページが移動した可能性があります。" />, 404));
@@ -91,10 +101,12 @@ export default {
   },
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     const weekly = isWeeklyWindow(event.scheduledTime);
+    const monthly = isMonthlyWindow(event.scheduledTime);
     ctx.waitUntil(
       ensureSchema(env).then(async () => {
         await runScheduledPatrol(env);
         if (weekly) await runWeeklyReports(env, WEEKLY_BATCH);
+        if (monthly) await runMonthlyReports(env, Math.floor(event.scheduledTime / 1000), MONTHLY_BATCH);
       }),
     );
   },

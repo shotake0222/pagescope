@@ -18,6 +18,8 @@ async function render(c: Context<AppEnv>, extra: { message?: string; error?: str
     c.env.DB.prepare(
       `SELECT u.id, u.email, u.plan_type, u.admin_memo, u.created_at, u.company_name, u.contract_until, u.last_login_at,
               (SELECT COUNT(*) FROM watch_targets t WHERE t.user_id = u.id) AS target_count,
+              (SELECT group_concat(t.target_url, ' ') FROM watch_targets t WHERE t.user_id = u.id) AS target_urls,
+              (SELECT COUNT(*) FROM clients cl WHERE cl.user_id = u.id) AS client_count,
               (SELECT COUNT(*) FROM diff_histories h JOIN watch_targets t ON t.id = h.target_id WHERE t.user_id = u.id AND h.is_baseline = 0 AND h.detected_at >= ?) AS week_changes,
               (SELECT MAX(h.detected_at) FROM diff_histories h JOIN watch_targets t ON t.id = h.target_id WHERE t.user_id = u.id AND h.is_baseline = 0) AS last_detected_at
        FROM users u ORDER BY u.id DESC`,
@@ -94,7 +96,7 @@ adminRoutes.post('/admin/users', async (c) => {
   const email = String(body.email ?? '').trim().toLowerCase();
   const plan = String(body.plan_type ?? 'start') as PlanId;
   if (!isValidEmail(email) || !PLAN_IDS.includes(plan)) return render(c, { error: '入力内容に不備があります。' });
-  const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first();
+  const exists = await c.env.DB.prepare('SELECT 1 FROM users WHERE email = ?1 UNION ALL SELECT 1 FROM members WHERE email = ?1').bind(email).first();
   if (exists) return render(c, { error: 'このメールアドレスは既に登録されています。' });
   const pw = randomPassword();
   await c.env.DB.prepare('INSERT INTO users (email, password_hash, plan_type, company_name, contract_until) VALUES (?, ?, ?, ?, ?)')
@@ -132,6 +134,8 @@ adminRoutes.post('/admin/users/:id/delete', async (c) => {
   )
     .bind(id)
     .all<{ screenshot_key: string }>();
+  const brand = await c.env.DB.prepare('SELECT logo_key FROM users WHERE id = ?').bind(id).first<{ logo_key: string | null }>();
+  if (brand?.logo_key) results.push({ screenshot_key: brand.logo_key });
   // 監視対象・履歴・セッションは ON DELETE CASCADE で削除される
   await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id).run();
   if (results.length) c.executionCtx.waitUntil(deleteScreenshots(c.env.SCREENSHOTS, results.map((r) => r.screenshot_key)));
