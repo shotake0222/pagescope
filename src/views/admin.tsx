@@ -210,7 +210,7 @@ export const AdminPage: FC<{
                               <p>
                                 {countDomains((u.target_urls ?? '').split(' ').filter(Boolean))}/{plan.maxDomains}ドメイン・{u.target_count}ページ
                               </p>
-                              <p class="text-[10px] text-slate-500 mt-1">クライアント {u.client_count}件</p>
+                              <p class="text-[10px] text-slate-500 mt-1">商品・案件 {u.client_count}件</p>
                               <p class="text-[10px] text-slate-500">7日の検知 {u.week_changes}件</p>
                               <p class="text-[10px] text-slate-500">最終検知 {u.last_detected_at ? formatJst(u.last_detected_at, true) : '—'}</p>
                               <p class="text-[10px] text-slate-500">最終ログイン {u.last_login_at ? formatJst(u.last_login_at, true) : '未ログイン'}</p>

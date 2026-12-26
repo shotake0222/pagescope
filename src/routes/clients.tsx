@@ -53,7 +53,7 @@ clientRoutes.post('/clients', async (c) => {
   if (!name) return c.redirect('/clients?msg=name');
   const count = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM clients WHERE user_id = ?').bind(user.id).first<{ n: number }>();
   if ((count?.n ?? 0) >= 100) return c.redirect('/clients?msg=limit');
-  const row = await c.env.DB.prepare('INSERT INTO clients (user_id, name, industry) VALUES (?, ?, ?) RETURNING id').bind(user.id, name, normalizeIndustry(body.industry)).first<{ id: number }>();
+  const row = await c.env.DB.prepare('INSERT INTO clients (user_id, name, industry, in_house) VALUES (?, ?, ?, ?) RETURNING id').bind(user.id, name, normalizeIndustry(body.industry), body.kind === 'own' ? 1 : 0).first<{ id: number }>();
   return c.redirect(`/clients/${row!.id}?msg=created`);
 });
 
@@ -106,8 +106,8 @@ clientRoutes.post('/clients/:id', async (c) => {
   if (!client) return c.redirect('/clients');
   const body = await c.req.parseBody();
   const name = String(body.name ?? '').trim().slice(0, 100) || client.name;
-  await c.env.DB.prepare('UPDATE clients SET name = ?, industry = ?, memo = ?, monthly = ? WHERE id = ?')
-    .bind(name, normalizeIndustry(body.industry), String(body.memo ?? '').slice(0, 2000), body.monthly ? 1 : 0, client.id)
+  await c.env.DB.prepare('UPDATE clients SET name = ?, industry = ?, memo = ?, monthly = ?, in_house = ? WHERE id = ?')
+    .bind(name, normalizeIndustry(body.industry), String(body.memo ?? '').slice(0, 2000), body.monthly ? 1 : 0, body.kind === 'own' ? 1 : 0, client.id)
     .run();
   return c.redirect(`/clients/${client.id}?msg=saved`);
 });
@@ -347,7 +347,7 @@ clientRoutes.get('/risks/export.csv', async (c) => {
     .all<RiskRow & { target_name: string; target_url: string; client_name: string | null }>();
   const origin = new URL(c.req.url).origin;
   const rows = [
-    ['クライアント', 'ページ', 'URL', '分類', '優先度', '表示されていた文', '確認が必要な理由', '見直し案', '状態', '確認内容', '担当者', '最初に見つけた日時', '最終更新日時', '検知時点の記録'],
+    ['商品・案件', 'ページ', 'URL', '分類', '優先度', '表示されていた文', '確認が必要な理由', '見直し案', '状態', '確認内容', '担当者', '最初に見つけた日時', '最終更新日時', '検知時点の記録'],
     ...results.map((r) => [
       r.client_name ?? '',
       r.target_name,

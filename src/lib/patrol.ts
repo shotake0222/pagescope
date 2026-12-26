@@ -239,7 +239,7 @@ async function notifyChange(
   if (priceNote) rows.push(['価格の変化', priceNote]);
   if (kwNote) rows.push(['キーワード', kwNote]);
   if (c.tags.length) rows.push(['分類', c.tags.join('・')]);
-  if (t.client_name) rows.unshift(['クライアント', t.client_name]);
+  if (t.client_name) rows.unshift(['商品・案件', t.client_name]);
   c.risks.slice(0, 5).forEach((r) => rows.push([`表示（${SEVERITY_LABEL[r.severity]}）`, `${r.category}：${showQuote(r.quote).slice(0, 90)}`]));
   const footer = 'このメールは PageScope の変更検知通知です。通知の設定はダッシュボードの「アカウント設定」から変更できます。';
   const text = `${t.target_name} のLPで変更を検知しました。\n\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n■ AIサマリー\n${c.summary}\n\n詳細レポート（ログイン不要で共有できます）:\n${url}\n\n--\n${footer}`;

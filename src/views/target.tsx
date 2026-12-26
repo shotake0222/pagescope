@@ -24,8 +24,8 @@ const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string;
   invalid_rule: { kind: 'error', title: '除外ルールの正規表現が正しくありません', body: '「/」で囲んだ行は正規表現として解釈されます。' },
   paused: { kind: 'info', title: '自動パトロールを一時停止しました', body: '再開するまで自動チェックは行われません（手動チェックは可能です）。' },
   resumed: { kind: 'success', title: '自動パトロールを再開しました' },
-  share_on: { kind: 'success', title: 'クライアント共有ページを発行しました', body: 'URLを知っている人は、ログインせずにこのLPの検知履歴を閲覧できます。' },
-  share_off: { kind: 'info', title: 'クライアント共有ページを停止しました', body: 'これまでのURLは開けなくなりました。' },
+  share_on: { kind: 'success', title: '共有ページを発行しました', body: 'URLを知っている人は、ログインせずにこのLPの検知履歴を閲覧できます。' },
+  share_off: { kind: 'info', title: '共有ページを停止しました', body: 'これまでのURLは開けなくなりました。' },
 };
 
 const input =
@@ -206,7 +206,7 @@ export const TargetPage: FC<{
                   <input id="f-name" name="target_name" value={t.target_name} required maxlength={120} class={input} />
                 </div>
                 <div>
-                  <label class={labelCls} for="f-client">クライアント</label>
+                  <label class={labelCls} for="f-client">商品・案件</label>
                   <select id="f-client" name="client_id" class={input}>
                     <option value="">未設定</option>
                     {p.clients.map((c) => (
@@ -276,9 +276,9 @@ export const TargetPage: FC<{
               </form>
             </Card>
 
-            <Card title="クライアント共有ページ" icon="link" note="代理店・チーム向け">
+            <Card title="共有ページ" icon="link" note="ログイン不要">
               <p class="text-[11px] text-slate-400 leading-relaxed mb-3">
-                このLPの検知履歴・価格推移を、ログイン不要で閲覧できるページを発行します。クライアントへの定例報告にそのまま使えます。
+                このLPの検知履歴・価格推移を、ログイン不要で閲覧できるページを発行します。社内や取引先への報告にそのまま使えます。
               </p>
               {publicUrl ? (
                 <div class="space-y-2">

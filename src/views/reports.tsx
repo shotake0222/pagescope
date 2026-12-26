@@ -32,7 +32,7 @@ export const ReportsPage: FC<{ email: string; contractUntil: number | null; repo
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
           <div>
             <h1 class="text-2xl font-bold text-white">週次AIレポート</h1>
-            <p class="text-sm text-slate-400 mt-1">毎週月曜 9:00 に、直近1週間の競合LPの動きをAIがまとめます。URLを共有すれば、そのまま社内やクライアントへの報告に使えます。</p>
+            <p class="text-sm text-slate-400 mt-1">毎週月曜 9:00 に、直近1週間の競合LPの動きをAIがまとめます。URLを共有すれば、そのまま社内や取引先への報告に使えます。</p>
           </div>
           <form method="post" action="/reports/generate">
             <button type="submit" disabled={!p.hasTargets} class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold py-2.5 px-4 rounded-xl transition flex items-center gap-1.5 whitespace-nowrap">

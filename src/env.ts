@@ -66,6 +66,8 @@ export interface ClientRow {
   comparison: string | null;
   compared_at: number | null;
   monthly: number;
+  /** 1 = 自社の商品、0 = 取引先 */
+  in_house: number;
   created_at: number;
 }
 

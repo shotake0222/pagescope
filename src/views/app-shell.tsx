@@ -6,7 +6,7 @@ type Active = 'dashboard' | 'clients' | 'risks' | 'reports' | 'settings' | 'targ
 
 const NAV: { key: Active; href: string; label: string; short: string; icon: 'list' | 'doc' | 'cog' | 'link' | 'shield' }[] = [
   { key: 'dashboard', href: '/dashboard', label: 'ダッシュボード', short: 'ホーム', icon: 'list' },
-  { key: 'clients', href: '/clients', label: 'クライアント', short: '案件', icon: 'link' },
+  { key: 'clients', href: '/clients', label: '商品・案件', short: '商品', icon: 'link' },
   { key: 'risks', href: '/risks', label: '表示チェック', short: '表示', icon: 'shield' },
   { key: 'reports', href: '/reports', label: '週次レポート', short: '週次', icon: 'doc' },
   { key: 'settings', href: '/settings', label: '設定', short: '設定', icon: 'cog' },

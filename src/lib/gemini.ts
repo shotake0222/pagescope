@@ -320,7 +320,7 @@ export interface GapAnalysis {
 
 const TEST_LIST = { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: STR, detail: STR }, required: ['title', 'detail'] } };
 
-const GAP_PROMPT = `あなたは広告代理店の戦略プランナーです。クライアント（自社）と競合のLPを項目ごとに整理した表を読み、次の一手を提案します。${DATA_ONLY}
+const GAP_PROMPT = `あなたはLPの改善を提案するプランナーです。自社と競合のLPを項目ごとに整理した表を読み、次の一手を提案します。${DATA_ONLY}
 
 【厳守するルール】
 1. 表に書かれている事実だけを根拠にする。数字や実績を創作しない。成果（CVR改善率など）を予測・約束しない。
@@ -373,12 +373,12 @@ export interface ReportNarrative {
   proposals: { title: string; detail: string }[];
 }
 
-const REPORT_PROMPT = `あなたは広告代理店の担当者です。クライアントへ提出する「競合LP調査レポート」の総括を書きます。${DATA_ONLY}
+const REPORT_PROMPT = `あなたは広告運用の担当者です。「競合LP調査レポート」の総括を書きます。渡された【読み手】に合わせ、社内向けなら自社の立場で、取引先向けなら提出物として書きます。${DATA_ONLY}
 
 【厳守するルール】
 1. 渡された記録にある事実だけを書く。数字・社名・成果を創作しない。成果を約束しない。
 2. report_headline は期間中の動きを表す40文字以内の見出し。変更がない期間なら、現状の比較から分かることを見出しにする。
-3. report_summary は300文字以内。クライアントの担当者が上司に説明できるよう、専門用語を避けた「です・ます」調で書く。
+3. report_summary は300文字以内。読み手がそのまま上司に説明できるよう、専門用語を避けた「です・ます」調で書く。
 4. proposals は来月に取り組むことの提案を最大3件。title は20文字以内、detail は根拠となる競合の動きと具体的な作業を100文字以内。
 5. 根拠のないNo.1表記や効果の断定を提案しない。
 6. マークダウン記号は使わない。`;

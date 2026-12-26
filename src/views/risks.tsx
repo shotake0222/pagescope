@@ -68,8 +68,8 @@ export const RisksPage: FC<{
           {p.clients.length > 0 && (
             <form method="get" action="/risks">
               <input type="hidden" name="status" value={p.status} />
-              <select name="client_id" data-autosubmit aria-label="クライアントで絞り込み" class="w-full sm:w-auto bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5">
-                <option value="">すべてのクライアント</option>
+              <select name="client_id" data-autosubmit aria-label="商品・案件で絞り込み" class="w-full sm:w-auto bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5">
+                <option value="">すべての商品・案件</option>
                 {p.clients.map((c) => (
                   <option value={String(c.id)} selected={p.clientId === c.id}>{c.name}</option>
                 ))}

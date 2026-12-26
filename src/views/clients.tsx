@@ -34,9 +34,9 @@ export const SLOT_FLASH: Record<string, Flash> = {
 };
 
 const LIST_FLASH: Record<string, Flash> = {
-  name: { kind: 'error', title: 'クライアント名を入力してください' },
-  limit: { kind: 'error', title: 'クライアントは100件まで登録できます' },
-  deleted: { kind: 'info', title: 'クライアントを削除しました', body: '監視対象と検知履歴は残っています。ダッシュボードから確認できます。' },
+  name: { kind: 'error', title: '商品名・案件名を入力してください' },
+  limit: { kind: 'error', title: '商品・案件は100件まで登録できます' },
+  deleted: { kind: 'info', title: '商品・案件を削除しました', body: '監視対象と検知履歴は残っています。ダッシュボードから確認できます。' },
 };
 
 const input =
@@ -48,10 +48,10 @@ const secondary = 'bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2
 export const ClientsPage: FC<{ email: string; contractUntil: number | null; clients: ClientCard[]; flash?: string }> = (p) => {
   const flash = p.flash ? LIST_FLASH[p.flash] : undefined;
   return (
-    <AppShell title="クライアント" email={p.email} active="clients" contractUntil={p.contractUntil}>
+    <AppShell title="商品・案件" email={p.email} active="clients" contractUntil={p.contractUntil}>
       <main class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
-        <h1 class="text-2xl font-bold text-white">クライアント</h1>
-        <p class="text-sm text-slate-400 mt-1 mb-6 max-w-2xl leading-relaxed">案件ごとに、自社LP・競合LP・提携先ページをまとめて管理します。訴求の比較表と提出用レポートは、ここから作れます。</p>
+        <h1 class="text-2xl font-bold text-white">商品・案件</h1>
+        <p class="text-sm text-slate-400 mt-1 mb-6 max-w-2xl leading-relaxed">自社の商品や取引先の案件ごとに、自社LP・競合LP・提携先ページをまとめて管理します。訴求の比較表と月次レポートは、ここから作れます。</p>
         {flash && (
           <Alert kind={flash.kind} title={flash.title}>
             {flash.body}
@@ -61,15 +61,15 @@ export const ClientsPage: FC<{ email: string; contractUntil: number | null; clie
           <div class="lg:col-span-2 space-y-3">
             {p.clients.length === 0 && (
               <div class="py-14 px-6 border-2 border-dashed border-slate-800 rounded-2xl text-center">
-                <p class="text-sm font-bold text-slate-300">最初のクライアントを登録しましょう</p>
-                <p class="text-xs text-slate-400 mt-2 leading-relaxed">自社の商品を調べる場合は、自社名や商品名で登録してください。</p>
+                <p class="text-sm font-bold text-slate-300">最初の商品・案件を登録しましょう</p>
+                <p class="text-xs text-slate-400 mt-2 leading-relaxed">例：自社の「美容液」、取引先の「○○クリニック」</p>
               </div>
             )}
             {p.clients.map((c) => (
               <a href={`/clients/${c.id}`} class="block bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl p-5 transition">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <p class="text-base font-bold text-white break-words min-w-0">{c.name}</p>
-                  <span class="text-[11px] text-slate-400 border border-slate-700 rounded px-2 py-0.5">{industryLabel(c.industry)}</span>
+                  <span class="text-[11px] text-slate-400 border border-slate-700 rounded px-2 py-0.5">{c.in_house ? '自社' : '取引先'}・{industryLabel(c.industry)}</span>
                 </div>
                 <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-400">
                   <Pair k="監視ページ" v={`${c.pages}件`} />
@@ -81,12 +81,13 @@ export const ClientsPage: FC<{ email: string; contractUntil: number | null; clie
             ))}
           </div>
           <div>
-            <Card title="クライアントを追加" icon="cog">
+            <Card title="商品・案件を追加" icon="cog">
               <form method="post" action="/clients" class="space-y-4">
                 <div>
-                  <label class={label} for="c-name">クライアント名・商品名</label>
+                  <label class={label} for="c-name">商品名・案件名</label>
                   <input id="c-name" name="name" required maxlength={100} placeholder="例：○○化粧品 美容液" class={input} />
                 </div>
+                <KindSelect />
                 <IndustrySelect value="cosme" />
                 <button type="submit" class={`w-full ${primary}`}>追加する</button>
               </form>
@@ -105,6 +106,22 @@ const Pair: FC<{ k: string; v: string; alert?: boolean }> = (p) => (
   </div>
 );
 
+const KindSelect: FC<{ value?: 'own' | 'client' }> = ({ value }) => (
+  <fieldset>
+    <legend class={label}>種類</legend>
+    <div class="space-y-2 text-xs text-slate-200">
+      <label class="flex items-start gap-2 cursor-pointer leading-relaxed">
+        <input type="radio" name="kind" value="own" required checked={value === 'own'} class="mt-0.5 accent-emerald-500" />
+        自社の商品・サービス
+      </label>
+      <label class="flex items-start gap-2 cursor-pointer leading-relaxed">
+        <input type="radio" name="kind" value="client" required checked={value === 'client'} class="mt-0.5 accent-emerald-500" />
+        取引先の案件（レポートの宛名に「様」が付きます）
+      </label>
+    </div>
+  </fieldset>
+);
+
 const IndustrySelect: FC<{ value: string }> = ({ value }) => (
   <div>
     <label class={label} for="c-ind">業種（表示チェックの観点が変わります）</label>
@@ -119,16 +136,16 @@ const IndustrySelect: FC<{ value: string }> = ({ value }) => (
 export const RoleSelect: FC<{ value?: string; id: string; class?: string }> = (p) => (
   <select id={p.id} name="role" class={p.class ?? input}>
     <option value="competitor" selected={p.value === 'competitor'}>競合のページ</option>
-    <option value="own" selected={p.value === 'own'}>自社（クライアント）のページ</option>
+    <option value="own" selected={p.value === 'own'}>自社（取引先の案件なら、その会社）のページ</option>
     <option value="partner" selected={p.value === 'partner'}>提携先・アフィリエイトのページ</option>
   </select>
 );
 
 const CLIENT_FLASH: Record<string, Flash> = {
   ...SLOT_FLASH,
-  created: { kind: 'success', title: 'クライアントを追加しました', body: '続けて、自社LPと競合LPのURLを登録してください。' },
+  created: { kind: 'success', title: '商品・案件を追加しました', body: '続けて、自社LPと競合LPのURLを登録してください。' },
   saved: { kind: 'success', title: '設定を保存しました' },
-  assigned: { kind: 'success', title: '監視対象をこのクライアントに追加しました' },
+  assigned: { kind: 'success', title: 'ページを追加しました' },
   compared: { kind: 'success', title: '訴求の差の分析を更新しました' },
   ai_error: { kind: 'error', title: 'AIによる分析に失敗しました', body: 'しばらく待ってから、もう一度お試しください。' },
   ai_limit: { kind: 'error', title: '1日に作成できる上限（20回）に達しました', body: '明日以降に再度お試しください。' },
@@ -172,12 +189,12 @@ export const ClientPage: FC<{
     <AppShell title={c.name} email={p.email} active="clients" contractUntil={p.contractUntil}>
       <header class="bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-900">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <a href="/clients" class="text-xs text-slate-400 hover:text-emerald-400">← クライアント一覧</a>
+          <a href="/clients" class="text-xs text-slate-400 hover:text-emerald-400">← 商品・案件の一覧</a>
           <div class="mt-3 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div class="min-w-0">
               <h1 class="text-2xl font-bold text-white break-words">{c.name}</h1>
               <p class="text-xs text-slate-400 mt-1">
-                {industryLabel(c.industry)}・監視ページ {p.targets.length}件
+                {c.in_house ? '自社の商品' : '取引先の案件'}・{industryLabel(c.industry)}・監視ページ {p.targets.length}件
                 {openRisks > 0 && (
                   <a href={`/risks?client_id=${c.id}`} class="ml-2 text-amber-300 font-bold underline underline-offset-2">未対応の表示 {openRisks}件</a>
                 )}
@@ -193,7 +210,7 @@ export const ClientPage: FC<{
                   <option value="last30">直近30日</option>
                   <option value="prev_month">先月分</option>
                 </select>
-                <button type="submit" disabled={!p.targets.length} class={primary}>提出用レポートを作る</button>
+                <button type="submit" disabled={!p.targets.length} class={primary}>月次レポートを作る</button>
               </form>
             </div>
           </div>
@@ -212,7 +229,7 @@ export const ClientPage: FC<{
           </Alert>
         )}
         {!p.brandReady && p.targets.length > 0 && (
-          <Alert kind="info" title="提出用レポートに自社名とロゴを載せられます">
+          <Alert kind="info" title="月次レポートに自社名とロゴを載せられます">
             <a href="/settings#brand" class="text-emerald-400 underline">設定</a>で会社名・ロゴ・色を登録してください。
           </Alert>
         )}
@@ -286,7 +303,7 @@ export const ClientPage: FC<{
               {p.loose.length > 0 && (
                 <form method="post" action={`/clients/${c.id}/assign`} class="mt-6 pt-5 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
                   <div>
-                    <label class={label} for="as-t">クライアント未設定のページを追加</label>
+                    <label class={label} for="as-t">商品・案件が未設定のページを追加</label>
                     <select id="as-t" name="target_id" class={input}>
                       {p.loose.map((t) => (
                         <option value={String(t.id)}>{t.target_name}</option>
@@ -325,7 +342,7 @@ export const ClientPage: FC<{
           </div>
 
           <div class="space-y-6 min-w-0">
-            <Card title="提出用レポート" icon="doc">
+            <Card title="月次レポート" icon="doc">
               {p.reports.length === 0 ? (
                 <p class="text-xs text-slate-400 leading-relaxed">まだありません。変更がなくても、現在の比較表と改善案をまとめた初回レポートを作れます。</p>
               ) : (
@@ -342,12 +359,13 @@ export const ClientPage: FC<{
               )}
             </Card>
 
-            <Card title="クライアントの設定" icon="cog">
+            <Card title="商品・案件の設定" icon="cog">
               <form method="post" action={`/clients/${c.id}`} class="space-y-4">
                 <div>
-                  <label class={label} for="e-name">クライアント名・商品名</label>
+                  <label class={label} for="e-name">商品名・案件名</label>
                   <input id="e-name" name="name" value={c.name} required maxlength={100} class={input} />
                 </div>
+                <KindSelect value={c.in_house ? 'own' : 'client'} />
                 <IndustrySelect value={c.industry} />
                 <div>
                   <label class={label} for="e-memo">社内メモ（レポートには載りません）</label>
@@ -355,12 +373,12 @@ export const ClientPage: FC<{
                 </div>
                 <label class="flex items-start gap-2 text-xs text-slate-300 cursor-pointer leading-relaxed">
                   <input type="checkbox" name="monthly" value="1" checked={!!c.monthly} class="mt-0.5 accent-emerald-500" />
-                  毎月1日に、先月分の提出用レポートを自動で作る
+                  毎月1日に、先月分の月次レポートを自動で作る
                 </label>
                 <button type="submit" class={secondary}>保存する</button>
               </form>
-              <form method="post" action={`/clients/${c.id}/delete`} class="mt-4 pt-4 border-t border-slate-800" data-confirm="このクライアントを削除しますか？ 作成済みの提出用レポートも削除されます（監視対象と検知履歴は残ります）。">
-                <button type="submit" class="text-xs text-red-400 hover:text-red-300 underline underline-offset-2">クライアントを削除</button>
+              <form method="post" action={`/clients/${c.id}/delete`} class="mt-4 pt-4 border-t border-slate-800" data-confirm="この商品・案件を削除しますか？ 作成済みの月次レポートも削除されます（監視対象と検知履歴は残ります）。">
+                <button type="submit" class="text-xs text-red-400 hover:text-red-300 underline underline-offset-2">商品・案件を削除</button>
               </form>
             </Card>
           </div>

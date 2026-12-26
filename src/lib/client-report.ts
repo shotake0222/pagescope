@@ -104,6 +104,8 @@ export interface ReportRisk {
 
 export interface ReportData {
   clientName: string;
+  /** 自社の商品なら true。以前のレポートには入っていない（取引先として扱う） */
+  inHouse?: boolean;
   matrix: MatrixColumn[];
   gap: GapAnalysis | null;
   changes: ReportChange[];
@@ -176,7 +178,8 @@ export async function createClientReport(env: Env, user: ReportUser, client: Cli
   const label = reportPeriod(opts.start, opts.end);
   const changeTotal = total?.n ?? changes.length;
   const material = [
-    `【クライアント】${client.name}`,
+    `【読み手】${client.in_house ? '社内の関係者（自社商品のレポート）' : '取引先の担当者（提出用のレポート）'}`,
+    `【対象の商品・案件】${client.name}`,
     `【対象期間】${label}`,
     `【監視ページ数】${targets.length}`,
     `【期間中の変更】${changeTotal}件`,
@@ -190,6 +193,7 @@ export async function createClientReport(env: Env, user: ReportUser, client: Cli
   const visible = risks.filter((r) => r.status !== 'gone');
   const data: ReportData = {
     clientName: client.name,
+    inHouse: !!client.in_house,
     matrix,
     gap,
     changes,
@@ -212,9 +216,10 @@ export async function createClientReport(env: Env, user: ReportUser, client: Cli
 
   if (row && opts.auto && user.notify_mode !== 'off' && mailEnabled(env)) {
     const url = `${(opts.appUrl || env.APP_URL).replace(/\/$/, '')}/report/${token}`;
-    const footer = 'このメールは PageScope の月次レポート作成のお知らせです。自動作成はクライアントの設定から止められます。';
-    const lead = `${client.name} 様向けの提出用レポート（${label}）ができました。内容を確認し、担当者コメントを加えてからお送りください。`;
-    await sendMail(env, recipientsOf(user), `【月次レポート】${client.name} 様向けができました - PageScope`, `${lead}\n\n${headline}\n\n${url}\n\n--\n${footer}`, mailHtml({ title: `${client.name} 様向けレポート`, lead, body: `${headline}\n\n${summary}`, ctaLabel: 'レポートを確認する', ctaUrl: url, footer }));
+    const footer = 'このメールは PageScope の月次レポート作成のお知らせです。自動作成は「商品・案件」の設定から止められます。';
+    const title = client.in_house ? `${client.name} の月次レポート` : `${client.name} 様向けの月次レポート`;
+    const lead = `${title}（${label}）ができました。内容を確認し、必要に応じて担当者コメントを加えてください。`;
+    await sendMail(env, recipientsOf(user), `【月次レポート】${title.replace('の月次レポート', '')}ができました - PageScope`, `${lead}\n\n${headline}\n\n${url}\n\n--\n${footer}`, mailHtml({ title, lead, body: `${headline}\n\n${summary}`, ctaLabel: 'レポートを確認する', ctaUrl: url, footer }));
   }
   return row;
 }
@@ -253,6 +258,6 @@ export async function runMonthlyReports(env: Env, now: number, limit: number): P
       console.error(`[monthly] client #${c.id} 失敗:`, e);
     }
   }
-  if (results.length) console.log(`[monthly] ${n} 件の提出用レポートを作成しました`);
+  if (results.length) console.log(`[monthly] ${n} 件の月次レポートを作成しました`);
   return n;
 }

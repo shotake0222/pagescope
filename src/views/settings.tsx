@@ -16,7 +16,7 @@ const FLASH: Record<string, { kind: 'success' | 'error' | 'info'; title: string 
   test_ok: { kind: 'success', title: 'テストメールを送信しました。受信箱（迷惑メールフォルダも）をご確認ください。' },
   test_ng: { kind: 'error', title: 'テストメールの送信に失敗しました。時間をおいて再度お試しください。' },
   mail_disabled: { kind: 'info', title: 'メール通知は運営側の設定完了後にご利用いただけます。' },
-  profile_ok: { kind: 'success', title: '提出物の表示設定を保存しました。' },
+  profile_ok: { kind: 'success', title: 'レポートの表示設定を保存しました。' },
   logo_size: { kind: 'error', title: 'ロゴ画像は500KB以下にしてください。' },
   logo_type: { kind: 'error', title: 'ロゴ画像は PNG・JPEG・WebP のいずれかにしてください。' },
   member_invalid: { kind: 'error', title: 'メンバーのメールアドレスを正しく入力してください。' },
@@ -107,8 +107,8 @@ export const SettingsPage: FC<{ user: UserRow; member: MemberRow | null; members
         </section>
 
         <section id="brand" class="bg-slate-900 p-6 rounded-2xl border border-slate-800 shadow-2xl">
-          <h2 class="text-sm font-bold text-white">提出物に載せる会社情報</h2>
-          <p class="text-xs text-slate-400 mt-1 mb-4 leading-relaxed">クライアントに出すレポートと共有ページに表示されます。提出用レポートに PageScope の名前は出ません。</p>
+          <h2 class="text-sm font-bold text-white">レポートに載せる会社情報</h2>
+          <p class="text-xs text-slate-400 mt-1 mb-4 leading-relaxed">月次レポートと共有ページに表示されます。月次レポートに PageScope の名前は出ません。</p>
           <form method="post" action="/settings/profile" enctype="multipart/form-data" class="space-y-4 max-w-md">
             <div>
               <label class={label} for="company">会社名・屋号</label>

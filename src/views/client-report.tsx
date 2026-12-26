@@ -34,9 +34,10 @@ export const ClientReportPage: FC<{ r: ClientReportRow; data: ReportData; brand:
   const cols = d.matrix.filter((c) => c.profile);
   const open = d.risks.filter((x) => x.status === 'open');
   const cleared = d.risks.filter((x) => x.status === 'cleared');
+  const addressee = d.inHouse ? d.clientName : `${d.clientName} 様`;
   const color = /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : '#0f766e';
   return (
-    <Layout title={`${d.clientName} 様 競合LP調査レポート`} noindex={!p.sample} bodyClass="bg-slate-200 text-slate-900 min-h-screen antialiased report" head={<script src="/assets/report.js" defer></script>}>
+    <Layout title={`${addressee} 競合LP調査レポート`} noindex={!p.sample} bodyClass="bg-slate-200 text-slate-900 min-h-screen antialiased report" head={<script src="/assets/report.js" defer></script>}>
       {p.sample && (
         <div class="no-print bg-slate-900 text-white text-sm px-4 py-3 text-center leading-relaxed">
           サンプルです。会社名・商品・数値はすべて架空のものです。
@@ -51,11 +52,11 @@ export const ClientReportPage: FC<{ r: ClientReportRow; data: ReportData; brand:
             <button type="button" data-print class="bg-slate-700 hover:bg-slate-600 font-bold px-3 py-2 rounded-lg">PDFで保存・印刷</button>
           </div>
           <details class="max-w-[960px] mx-auto px-4 pb-3 text-xs" open={!r.staff_comment && !p.flash}>
-            <summary class="cursor-pointer font-bold py-1">提出前に、総括と担当者コメントを編集する</summary>
+            <summary class="cursor-pointer font-bold py-1">共有する前に、総括と担当者コメントを編集する</summary>
             <form method="post" action={`/report/${r.share_token}`} class="space-y-3 pt-2">
               <Edit label="見出し" name="headline" value={r.headline} rows={1} max={120} />
               <Edit label="総括" name="summary" value={r.summary} rows={4} max={2000} />
-              <Edit label="担当者コメント（所感や、次回お打ち合わせで相談したいこと）" name="staff_comment" value={r.staff_comment} rows={3} max={3000} />
+              <Edit label="担当者コメント（所感や、相談したいこと）" name="staff_comment" value={r.staff_comment} rows={3} max={3000} />
               <button type="submit" class="bg-white text-slate-900 font-bold px-4 py-2 rounded-lg">保存する</button>
             </form>
             <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-slate-300">
@@ -72,7 +73,7 @@ export const ClientReportPage: FC<{ r: ClientReportRow; data: ReportData; brand:
       <article class="report-sheet bg-white max-w-[960px] mx-auto sm:my-8 px-5 sm:px-12 py-8 sm:py-12 text-[14px] leading-[1.85]" style={`border-top:6px solid ${color}`}>
         <div class="flex items-start justify-between gap-6">
           <div>
-            <p class="text-lg font-bold">{d.clientName} 様</p>
+            <p class="text-lg font-bold">{addressee}</p>
             <p class="text-slate-600">競合LP調査レポート</p>
             <p class="text-slate-600 text-[13px]">対象期間 {reportPeriod(r.period_start, r.period_end)}</p>
           </div>

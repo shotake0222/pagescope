@@ -130,7 +130,7 @@ export const DashboardPage: FC<{
                 <Field label="URL" name="target_url" type="url" placeholder="https://example.com/campaign/lp" required data="url" />
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
                   <div>
-                    <label class={FIELD_LABEL} for="f-client">クライアント</label>
+                    <label class={FIELD_LABEL} for="f-client">商品・案件</label>
                     <select id="f-client" name="client_id" class={FIELD_INPUT}>
                       <option value="">未設定</option>
                       {p.clients.map((c) => (
@@ -166,7 +166,7 @@ export const DashboardPage: FC<{
                   {!full && <Icon name="arrow-right" class="w-3.5 h-3.5" />}
                 </button>
                 <p class="text-[11px] text-slate-400 leading-relaxed">
-                  {p.plan.label}プランは{p.plan.maxDomains}ドメインまで、1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。複数ページは<a href="/clients" class="text-emerald-400 underline underline-offset-2">クライアント画面</a>からまとめて登録できます。
+                  {p.plan.label}プランは{p.plan.maxDomains}ドメインまで、1ドメインにつき{PAGES_PER_DOMAIN}ページまで登録できます。複数ページは<a href="/clients" class="text-emerald-400 underline underline-offset-2">「商品・案件」の画面</a>からまとめて登録できます。
                 </p>
               </form>
             </div>
@@ -186,9 +186,9 @@ export const DashboardPage: FC<{
                   <div class="py-4">
                     <p class="text-xs font-bold text-slate-300 mb-3">はじめての方へ：3ステップで最初のレポートまで</p>
                     <ol class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">1</span><span><a href="/clients" class="text-emerald-400 underline underline-offset-2">クライアント</a>を追加する（自社の商品名でもかまいません）</span></li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">1</span><span><a href="/clients" class="text-emerald-400 underline underline-offset-2">商品・案件</a>を追加する</span></li>
                       <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">2</span><span>自社LPと競合LPのURLを登録し、「まとめてチェック」を押す</span></li>
-                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">3</span><span>訴求の比較表を確認し、「提出用レポートを作る」を押す</span></li>
+                      <li class="flex gap-2"><span class="w-5 h-5 shrink-0 rounded-full bg-emerald-500/15 text-emerald-400 font-bold flex items-center justify-center text-[10px]">3</span><span>訴求の比較表を確認し、「月次レポートを作る」を押す</span></li>
                     </ol>
                   </div>
                 ) : (
@@ -208,8 +208,8 @@ export const DashboardPage: FC<{
                 </h2>
                 <form method="get" action="/dashboard" class="w-full sm:w-auto flex flex-col sm:flex-row sm:flex-wrap sm:justify-end gap-2">
                   {p.clients.length > 0 && (
-                    <select name="client_id" data-autosubmit aria-label="クライアント" class="w-full sm:w-auto sm:max-w-44 bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer">
-                      <option value="">すべてのクライアント</option>
+                    <select name="client_id" data-autosubmit aria-label="商品・案件" class="w-full sm:w-auto sm:max-w-44 bg-slate-950 border border-slate-700 text-slate-200 text-xs font-bold rounded-lg px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 cursor-pointer">
+                      <option value="">すべての商品・案件</option>
                       {p.clients.map((c) => (
                         <option value={String(c.id)} selected={p.clientId === c.id}>{c.name}</option>
                       ))}
