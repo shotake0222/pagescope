@@ -97,6 +97,12 @@ app.onError((err, c) => {
 export default {
   // 本番（静的アセット併用時）は fetch が必ず Promise を返す必要があるため async で包む
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    const url = new URL(request.url);
+    if ((url.hostname === 'pagescope.straid-nfc-companion.workers.dev' || url.hostname === 'www.page-scope.com') && (request.method === 'GET' || request.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
+      url.protocol = 'https:';
+      url.hostname = 'page-scope.com';
+      return Response.redirect(url.toString(), 301);
+    }
     return app.fetch(request, env, ctx);
   },
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
