@@ -60,11 +60,11 @@ npm run deploy
 
 デプロイ後、`https://pagescope.<アカウント>.workers.dev` で動作確認できます。
 
-### 独自ドメイン（pagescope.online）の切り替え
+### 独自ドメイン（page-scope.com）の切り替え
 
-1. Cloudflare ダッシュボードで `pagescope.online` をサイト追加し、ドメイン業者側のネームサーバーを Cloudflare 指定のものに変更
+1. Cloudflare ダッシュボードで `page-scope.com` をサイト追加し、ドメイン業者側のネームサーバーを Cloudflare 指定のものに変更
 2. `wrangler.jsonc` の `routes` のコメントを外して `npm run deploy`
-3. `APP_URL`（共有 URL やメールに使用）が `https://pagescope.online` になっていることを確認
+3. `APP_URL`（共有 URL やメールに使用）が `https://page-scope.com` になっていることを確認
 
 旧 URL（`/login.php`、`/dashboard.php`、`/share.php?token=…`、`/scope.php?mode=share&token=…`）は新 URL へ自動転送されるので、
 既に Slack などに貼られた共有リンクもそのまま開けます。
@@ -180,7 +180,7 @@ Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替え�
 
 | 名前 | 既定値 | 内容 |
 | --- | --- | --- |
-| `APP_URL` | `https://pagescope.straid-nfc-companion.workers.dev` | 共有 URL・メールに使う公開 URL |
+| `APP_URL` | `https://page-scope.com` | 共有 URL・メールに使う公開 URL |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | 使用する Gemini モデル |
 | `PATROL_BATCH_SIZE` | `15` | 1回の自動パトロールで処理する最大件数 |
 | `PASSWORD_HASH_ITERATIONS` | `20000` | パスワードハッシュの強度。Workers Paid なら `100000` 推奨 |

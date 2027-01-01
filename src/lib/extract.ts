@@ -19,7 +19,7 @@ const VOID_TAGS = new Set([
 ]);
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB を超えるページは打ち切り
-const USER_AGENT = 'Mozilla/5.0 (compatible; PageScope-Patrol/2.0; +https://pagescope.online/)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; PageScope-Patrol/2.0; +https://page-scope.com/)';
 
 export class FetchError extends Error {}
 

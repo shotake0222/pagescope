@@ -3,8 +3,8 @@
 ユーザーの「申し込み → ログイン → 利用」と、運営側の対応手順をまとめたものです。
 URL の先頭は本番環境のドメインに読み替えてください。
 
-- 現在: `https://pagescope.straid-nfc-companion.workers.dev`
-- 独自ドメイン切り替え後: `https://pagescope.online`
+- 現在: `https://page-scope.com`
+- 独自ドメイン切り替え後: `https://page-scope.com`
 
 ---
 
@@ -97,7 +97,7 @@ URL の先頭は本番環境のドメインに読み替えてください。
 ```
 件名：【PageScope】ご利用開始のご案内
 
-ログインURL：https://pagescope.online/login
+ログインURL：https://page-scope.com/login
 メールアドレス：（登録したアドレス）
 初期パスワード：（表示されたパスワード）
 
@@ -219,12 +219,12 @@ URL の先頭は本番環境のドメインに読み替えてください。
 - **AI サマリーが「APIエラー」**：Gemini の混雑や上限によるものです。差分そのものは保存されています。続く場合は Gemini API キーと利用上限を確認してください
 - **メールが届かない**：`/healthz` の `mail_configured` が `false` なら `RESEND_API_KEY` 未設定です。`true` なら Resend の管理画面で送信ログと、送信元ドメインの認証状況を確認してください
 
-### 独自ドメイン（pagescope.online）の切り替え
-2026-12-27 時点で、`pagescope.online` は旧サイト（無料プランの案内がある古いLP）を表示しています。切り替えるまで、共有URLとメールのリンクは `workers.dev` を使う設定（`APP_URL`）にしています。
-1. Cloudflare ダッシュボードで `pagescope.online` をサイトとして追加する
+### 独自ドメイン（page-scope.com）の切り替え
+2026-12-27 時点で、`page-scope.com` は旧サイト（無料プランの案内がある古いLP）を表示しています。切り替えるまで、共有URLとメールのリンクは `workers.dev` を使う設定（`APP_URL`）にしています。
+1. Cloudflare ダッシュボードで `page-scope.com` をサイトとして追加する
 2. 表示されたネームサーバーを、ドメインを管理している会社の画面で設定する（メールを使っている場合は、MX などの既存レコードが取り込まれているか先に確認する）
-3. 有効になったら `wrangler.jsonc` の `routes` のコメントを外し、`APP_URL` を `https://pagescope.online` に変えて main に反映する
-4. `https://pagescope.online/healthz` が `ok: true` になることを確認する
+3. 有効になったら `wrangler.jsonc` の `routes` のコメントを外し、`APP_URL` を `https://page-scope.com` に変えて main に反映する
+4. `https://page-scope.com/healthz` が `ok: true` になることを確認する
 
 ## 9. 運用上の設定（`wrangler.jsonc` の `vars`）
 
