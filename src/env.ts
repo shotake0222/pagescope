@@ -2,9 +2,15 @@ export interface Env {
   DB: D1Database;
   SCREENSHOTS: R2Bucket;
   ASSETS: Fetcher;
+  /** 無料枠のあるAI（Cloudflare Workers AI） */
+  AI?: Ai;
 
   APP_URL: string;
   GEMINI_MODEL: string;
+  /** 無料AIを1日に使う上限（Neurons）。無料枠は10,000 */
+  FREE_AI_DAILY_NEURONS?: string;
+  /** 無料AIのモデル（カンマ区切り。空なら既定） */
+  FREE_AI_MODELS?: string;
   PATROL_BATCH_SIZE: string;
   MAIL_FROM: string;
   FORMSPREE_ID: string;
@@ -25,6 +31,7 @@ export interface Env {
 
   // テスト用（通常は未設定）: 外部 API の接続先を差し替える
   GEMINI_API_BASE?: string;
+  WORKERS_AI_BASE?: string;
   PAGESPEED_API_BASE?: string;
   RESEND_API_BASE?: string;
 }

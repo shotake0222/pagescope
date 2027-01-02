@@ -1,6 +1,6 @@
 import type { Env } from '../env';
 import { RISK_CATEGORIES, type Finding, type Industry, industryLabel } from './risks';
-import { sleep } from './util';
+import { aiConfigured, callAi, parseAiJson as parseJson } from './ai';
 
 export interface AiInsight {
   summary: string;
@@ -62,89 +62,16 @@ const WEEKLY_SCHEMA = {
   required: ['headline', 'summary', 'highlights', 'actions'],
 };
 
-type GeminiResult = { ok: true; text: string } | { ok: false; error: string; blocked?: boolean };
-
-/** Gemini を JSON 出力モードで呼ぶ（429/503 は指数バックオフで再試行） */
-async function callGemini(env: Env, system: string, user: string, schema: object, maxOutputTokens = 2048): Promise<GeminiResult> {
-  if (!env.GEMINI_API_KEY) return { ok: false, error: 'GEMINI_API_KEY 未設定' };
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const generationConfig: Record<string, unknown> = {
-    temperature: 0.3,
-    maxOutputTokens,
-    responseMimeType: 'application/json',
-    responseSchema: schema,
-  };
-  // 2.5 Flash は思考トークンが出力枠を食い、レポートが途中で切れることがあるため無効化
-  if (/2\.5-flash/.test(model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
-
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] },
-    contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig,
-  });
-  const apiBase = (env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
-  const url = `${apiBase}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-
-  const maxAttempts = 4; // 待機 5s → 10s → 20s
-  let lastError = '不明なエラー';
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body,
-        signal: AbortSignal.timeout(60_000),
-      });
-    } catch (e) {
-      lastError = `通信エラー: ${(e as Error).message}`;
-      if (attempt < maxAttempts) {
-        await sleep(2000 * attempt);
-        continue;
-      }
-      break;
-    }
-
-    if (res.ok) {
-      const data = (await res.json()) as any;
-      const cand = data?.candidates?.[0];
-      const text: string | undefined = cand?.content?.parts?.map((p: any) => p.text ?? '').join('');
-      if (!text) {
-        if (data?.promptFeedback?.blockReason || cand?.finishReason === 'SAFETY') return { ok: false, error: 'セーフティフィルター', blocked: true };
-        lastError = `空の応答（finishReason: ${cand?.finishReason ?? '不明'}）`;
-        break;
-      }
-      return { ok: true, text };
-    }
-
-    const err = (await res.json().catch(() => null)) as any;
-    lastError = `コード ${res.status} [${err?.error?.status ?? 'UNKNOWN'}] ${err?.error?.message ?? ''}`.trim();
-    const retryable = res.status === 429 || res.status >= 500;
-    if (retryable && attempt < maxAttempts) {
-      const wait = res.status === 429 || res.status === 503 ? 5000 * 2 ** (attempt - 1) : 2000 * attempt;
-      console.warn(`[gemini] ${res.status} → ${wait / 1000}s 待機して再試行 (${attempt}/${maxAttempts})`);
-      await sleep(wait);
-      continue;
-    }
-    break;
-  }
-  return { ok: false, error: lastError };
-}
-
 function cleanText(s: string): string {
   return s.replace(/\*\*|__|`{1,3}|^#+\s*|^-{3,}$/gm, '').trim();
-}
-
-function parseJson(raw: string): any {
-  return JSON.parse(raw.replace(/^```(?:json)?|```$/g, '').trim());
 }
 
 export async function generateInsight(
   env: Env,
   input: { targetName: string; url: string; diffExcerpt: string; before: string; after: string; priceChange?: string | null; keywordNote?: string | null },
 ): Promise<AiInsight> {
-  if (!env.GEMINI_API_KEY) {
-    return { summary: '【AI未設定】GEMINI_API_KEY が登録されていないため、AIサマリーを生成できませんでした。', importance: 'none', tags: [], error: true };
+  if (!aiConfigured(env)) {
+    return { summary: '【AI未設定】AIが設定されていないため、AIサマリーを生成できませんでした。', importance: 'none', tags: [], error: true };
   }
   const extras = [
     input.priceChange ? `【検知した価格の変化】${input.priceChange}` : '',
@@ -161,7 +88,7 @@ ${input.diffExcerpt}
 【参考：変更後のテキスト冒頭】
 ${input.after.slice(0, 1500)}`;
 
-  const r = await callGemini(env, INSIGHT_PROMPT, userText, INSIGHT_SCHEMA);
+  const r = await callAi(env, INSIGHT_PROMPT, userText, INSIGHT_SCHEMA);
   if (!r.ok) {
     if (r.blocked) return { summary: '【AI取得エラー】Googleのセーフティフィルターによりブロックされました。差分は下記でご確認ください。', importance: 'none', tags: [], error: true };
     return { summary: `【APIエラー】AIサマリーを生成できませんでした（${r.error}）。差分は下記でご確認ください。`, importance: 'none', tags: [], error: true };
@@ -177,7 +104,7 @@ ${input.after.slice(0, 1500)}`;
 }
 
 export async function generateWeeklyDigest(env: Env, reportsText: string, periodLabel: string): Promise<WeeklyDigest> {
-  const r = await callGemini(env, WEEKLY_PROMPT, `【対象期間】${periodLabel}\n\n【今週の変更検知レポート】\n${reportsText}`, WEEKLY_SCHEMA, 3000);
+  const r = await callAi(env, WEEKLY_PROMPT, `【対象期間】${periodLabel}\n\n【今週の変更検知レポート】\n${reportsText}`, WEEKLY_SCHEMA, 3000);
   if (!r.ok) {
     return { headline: '週次レポート（AI要約なし）', summary: `AIによる要約を生成できませんでした（${r.error}）。下の一覧から各レポートをご確認ください。`, highlights: [], actions: [], error: true };
   }
@@ -264,7 +191,7 @@ export function parseProfile(json: string | null | undefined): PageProfile | nul
 }
 
 export async function analyzePage(env: Env, input: { name: string; text: string; industry: Industry; riskCheck: boolean }): Promise<{ profile: PageProfile; risks: Finding[] } | null> {
-  const r = await callGemini(
+  const r = await callAi(
     env,
     PROFILE_PROMPT + (input.riskCheck ? RISK_PROMPT : ''),
     `【ページ名】${input.name}\n【業種】${industryLabel(input.industry)}\n\n【ページ本文】\n${input.text.slice(0, 14_000)}`,
@@ -272,7 +199,7 @@ export async function analyzePage(env: Env, input: { name: string; text: string;
     3500,
   );
   if (!r.ok) {
-    console.warn(`[gemini] ページ分析に失敗: ${r.error}`);
+    console.warn(`[ai] ページ分析に失敗: ${r.error}`);
     return null;
   }
   try {
@@ -347,13 +274,13 @@ const tests = (v: unknown, n: number) =>
     .slice(0, n);
 
 export async function analyzeGap(env: Env, tableText: string, industry: Industry): Promise<GapAnalysis | null> {
-  const r = await callGemini(env, GAP_PROMPT, `【業種】${industryLabel(industry)}\n\n${tableText}`, {
+  const r = await callAi(env, GAP_PROMPT, `【業種】${industryLabel(industry)}\n\n${tableText}`, {
     type: 'OBJECT',
     properties: { common: LIST, gaps: LIST, strengths: LIST, tests: TEST_LIST },
     required: ['common', 'gaps', 'strengths', 'tests'],
   }, 2500);
   if (!r.ok) {
-    console.warn(`[gemini] ギャップ分析に失敗: ${r.error}`);
+    console.warn(`[ai] ギャップ分析に失敗: ${r.error}`);
     return null;
   }
   try {
@@ -384,13 +311,13 @@ const REPORT_PROMPT = `あなたは広告運用の担当者です。「競合LP�
 6. マークダウン記号は使わない。`;
 
 export async function writeReport(env: Env, material: string): Promise<ReportNarrative | null> {
-  const r = await callGemini(env, REPORT_PROMPT, material, {
+  const r = await callAi(env, REPORT_PROMPT, material, {
     type: 'OBJECT',
     properties: { report_headline: STR, report_summary: STR, proposals: TEST_LIST },
     required: ['report_headline', 'report_summary', 'proposals'],
   }, 2500);
   if (!r.ok) {
-    console.warn(`[gemini] レポート総括に失敗: ${r.error}`);
+    console.warn(`[ai] レポート総括に失敗: ${r.error}`);
     return null;
   }
   try {

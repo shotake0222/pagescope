@@ -3,6 +3,7 @@
  *   fetch     : Web 画面 / API（Hono）
  *   scheduled : Cron Trigger による自動パトロール
  */
+import { freeAiReady } from './lib/ai';
 import { Hono } from 'hono';
 import type { AppEnv, Env } from './env';
 import { hashIterations, sameOriginOnly } from './lib/auth';
@@ -59,6 +60,7 @@ app.get('/healthz', async (c) => {
       database: db.ok ? 'ok' : db.error ? `接続エラー: ${db.error}` : `テーブル未作成: ${db.missing.join(', ')}`,
       admin_configured: !!c.env.ADMIN_USER && !!c.env.ADMIN_PASSWORD,
       gemini_configured: !!c.env.GEMINI_API_KEY,
+      free_ai_configured: freeAiReady(c.env),
       mail_configured: !!c.env.RESEND_API_KEY,
       password_hash_iterations: hashIterations(c.env),
     },

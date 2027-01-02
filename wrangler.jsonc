@@ -33,6 +33,10 @@
 			"bucket_name": "pagescope-screenshots"
 		}
 	],
+	// 無料枠のあるAI（Workers AI）。Gemini が使えないときの切り替え先
+	"ai": {
+		"binding": "AI"
+	},
 	// 自動パトロール（10分ごとに「期限が来た監視対象」だけを処理）。
 	// 週次AIレポートも同じ Cron の中で、月曜 9:00 JST 以降に順次作成します（無料プランの Cron 上限5個対策）
 	"triggers": {
@@ -46,6 +50,9 @@
 		// 切り替え後に "https://page-scope.com" へ変更すること（docs/OPERATIONS.md の「独自ドメインの切り替え」）
 		"APP_URL": "https://page-scope.com",
 		"GEMINI_MODEL": "gemini-2.5-flash",
+		// 無料AIを1日に使う上限（Neurons）。無料枠は1日10,000で、同じアカウントのほかのサービスと共有。
+		// Workers を有料プランにすると超過分が課金されるため、手前で止める
+		"FREE_AI_DAILY_NEURONS": "9000",
 		// 1回の自動パトロールで処理する最大件数（Gemini の無料枠レート制限対策）
 		"PATROL_BATCH_SIZE": "15",
 		// パスワードハッシュの強度。Workers 無料プランは 20000、Workers Paid プランなら 100000 を推奨（README 参照）

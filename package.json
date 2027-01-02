@@ -5,7 +5,7 @@
     "build:css": "tailwindcss -i ./src/styles/app.css -o ./public/assets/app.css --minify",
     "build:vendor": "mkdir -p public/assets && cp node_modules/diff/dist/diff.min.js public/assets/diff.min.js",
     "build": "npm run build:vendor && npm run build:css",
-    "dev": "npm run build && wrangler dev",
+    "dev": "npm run build && wrangler dev --local",
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply pagescope --local",
     "db:migrate:remote": "wrangler d1 migrations apply pagescope --remote",

@@ -20,7 +20,8 @@ src/
   lib/
     patrol.ts          パトロール本体（取得 → 差分 → AI → スクショ）
     extract.ts         HTMLRewriter による監視エリア抽出（任意の CSS セレクタ対応）
-    gemini.ts          Gemini 呼び出し（構造化出力・429/503 リトライ）
+    ai.ts              AI の呼び出し口（Gemini 優先、使えないときは無料枠の Workers AI に切り替え、利用量の記録）
+    gemini.ts          AI への指示文と結果の整形（要約・訴求カルテ・週次・月次）
     screenshot.ts      PageSpeed API で撮影 → R2 保存
     auth.ts            パスワードハッシュ・セッション・CSRF・レート制限
     plans.ts           プラン定義（上限・間隔・機能）← 料金表を変えるときはここ
@@ -48,7 +49,7 @@ npx wrangler r2 bucket create pagescope-screenshots
 npm run db:migrate:remote
 
 # 3. 秘密情報を登録（値は対話式で入力）
-npx wrangler secret put GEMINI_API_KEY      # 必須
+npx wrangler secret put GEMINI_API_KEY      # 推奨（未登録でも無料枠の Workers AI で動く）
 npx wrangler secret put ADMIN_USER          # 必須（管理画面 /admin のID）
 npx wrangler secret put ADMIN_PASSWORD      # 必須（12文字以上推奨）
 npx wrangler secret put PAGESPEED_API_KEY   # 任意（スクショ撮影の安定化。Google Cloud で無料発行）
@@ -118,8 +119,8 @@ npm run dev                      # http://localhost:8787
 curl "http://localhost:8787/cdn-cgi/handler/scheduled"
 ```
 
-外部 API に繋がない環境でテストする場合は、`.dev.vars` に `GEMINI_API_BASE` / `PAGESPEED_API_BASE` / `RESEND_API_BASE` を書くと
-Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替えられます（本番では設定不要）。
+外部 API に繋がない環境でテストする場合は、`.dev.vars` に `GEMINI_API_BASE` / `WORKERS_AI_BASE` / `PAGESPEED_API_BASE` / `RESEND_API_BASE` を書くと
+Gemini・Workers AI・PageSpeed・Resend の接続先をモックサーバーに差し替えられます（本番では設定不要）。
 
 週次レポートは 10分ごとの Cron の中で月曜 9:00 JST 以降に作成されます。ローカルでは `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*&time=1798419600000"`（月曜 10:00 JST）で確認できます。
 
@@ -182,6 +183,8 @@ Gemini・PageSpeed・Resend の接続先をモックサーバーに差し替え�
 | --- | --- | --- |
 | `APP_URL` | `https://page-scope.com` | 共有 URL・メールに使う公開 URL |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | 使用する Gemini モデル |
+| `FREE_AI_DAILY_NEURONS` | `9000` | 無料AI（Workers AI）を1日に使う上限。無料枠は1日 10,000 Neurons |
+| `FREE_AI_MODELS` | （未設定） | 無料AIのモデルを変えるとき、カンマ区切りで指定（前から順に試す） |
 | `PATROL_BATCH_SIZE` | `15` | 1回の自動パトロールで処理する最大件数 |
 | `PASSWORD_HASH_ITERATIONS` | `20000` | パスワードハッシュの強度。Workers Paid なら `100000` 推奨 |
 | `MAIL_FROM` | `PageScope <noreply@pagescope.online>` | 通知・週次レポート・パスワード再設定メールの送信元（Resend で認証したドメイン） |

@@ -116,6 +116,7 @@ export const PrivacyPage: FC<{ env: Env }> = ({ env }) => {
       <ul>
         <li>Cloudflare（サーバー・データベース・ファイル保存）</li>
         <li>Google Gemini API（監視対象ページの文章・差分のAI分析、レポートの下書き作成。商品名・案件名を含みます）</li>
+        <li>Cloudflare Workers AI（Google Gemini API の代わりに、同じ目的で使う場合があります）</li>
         <li>Google PageSpeed Insights API（監視対象ページのスクリーンショット取得）</li>
         <li>Resend（メール送信）、Formspree（お問い合わせフォーム）</li>
         <li>Google タグマネージャー等のアクセス解析ツール</li>

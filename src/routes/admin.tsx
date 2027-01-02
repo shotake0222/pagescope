@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { clientIp, createSession, destroySession, destroyUserSessions, hashPassword, isAdmin, rateLimitHit, rateLimitReset } from '../lib/auth';
+import { AI_MODES, freeAiReady, freeDailyLimit, getAiMode, setAiMode, testAi, usageToday } from '../lib/ai';
 import { PLAN_IDS, type PlanId } from '../lib/plans';
 import { isValidEmail, nowSec, randomPassword, safeEqual } from '../lib/util';
 import { AdminPage, type AdminErrorRow, type AdminStats, type AdminUserRow } from '../views/admin';
@@ -12,9 +13,9 @@ export const adminRoutes = new Hono<AppEnv>();
 
 const configured = (env: AppEnv['Bindings']) => !!env.ADMIN_USER && !!env.ADMIN_PASSWORD;
 
-async function render(c: Context<AppEnv>, extra: { message?: string; error?: string; generatedPassword?: string } = {}) {
+async function render(c: Context<AppEnv>, extra: { message?: string; error?: string; generatedPassword?: string; aiTest?: { name: string; ok: boolean; detail: string }[] } = {}) {
   const now = nowSec();
-  const [users, stats, errors] = await Promise.all([
+  const [users, stats, errors, aiMode, aiUsage] = await Promise.all([
     c.env.DB.prepare(
       `SELECT u.id, u.email, u.plan_type, u.admin_memo, u.created_at, u.company_name, u.contract_until, u.last_login_at,
               (SELECT COUNT(*) FROM watch_targets t WHERE t.user_id = u.id) AS target_count,
@@ -41,6 +42,8 @@ async function render(c: Context<AppEnv>, extra: { message?: string; error?: str
       `SELECT t.id, t.target_name, t.target_url, t.last_error, t.last_checked_at, u.email
        FROM watch_targets t JOIN users u ON u.id = t.user_id WHERE t.last_error IS NOT NULL ORDER BY t.last_checked_at DESC LIMIT 30`,
     ).all<AdminErrorRow>(),
+    getAiMode(c.env, true),
+    usageToday(c.env),
   ]);
   c.header('Cache-Control', 'no-store');
   return c.html(
@@ -49,6 +52,7 @@ async function render(c: Context<AppEnv>, extra: { message?: string; error?: str
       stats={stats ?? { targets: 0, active_targets: 0, histories: 0, week_changes: 0, errors: 0, weekly_reports: 0, active_users: 0 }}
       errors={errors.results}
       now={now}
+      ai={{ mode: aiMode, usage: aiUsage, limit: freeDailyLimit(c.env), gemini: !!c.env.GEMINI_API_KEY, free: freeAiReady(c.env) }}
       {...extra}
     />,
   );
@@ -90,6 +94,16 @@ adminRoutes.post('/admin/logout', async (c) => {
   await destroySession(c, 'admin');
   return c.redirect('/admin');
 });
+
+adminRoutes.post('/admin/ai', async (c) => {
+  const body = await c.req.parseBody();
+  const mode = AI_MODES.find((m) => m.id === body.mode);
+  if (!mode) return render(c, { error: 'AIの設定を選んでください。' });
+  await setAiMode(c.env, mode.id);
+  return render(c, { message: `AIの設定を「${mode.label}」に変更しました。反映まで最大30秒かかります。` });
+});
+
+adminRoutes.post('/admin/ai/test', async (c) => render(c, { aiTest: await testAi(c.env) }));
 
 adminRoutes.post('/admin/users', async (c) => {
   const body = await c.req.parseBody();

@@ -1,3 +1,4 @@
+import { AI_MODES, type AiMode, type AiUsageRow } from '../lib/ai';
 import type { FC } from 'hono/jsx';
 import { countDomains } from '../lib/domains';
 import { PLANS, PLAN_IDS, normalizePlanId } from '../lib/plans';
@@ -46,6 +47,69 @@ function dateValue(sec: number | null): string {
 
 const inputCls = 'w-full bg-slate-950 border border-slate-700/50 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-emerald-500';
 
+interface AiPanelProps {
+  mode: AiMode;
+  usage: AiUsageRow[];
+  limit: number;
+  gemini: boolean;
+  free: boolean;
+}
+
+const AiPanel: FC<{ ai: AiPanelProps; test?: { name: string; ok: boolean; detail: string }[] }> = ({ ai, test }) => {
+  const isFree = (u: AiUsageRow) => u.model.startsWith('@cf/');
+  const used = ai.usage.filter(isFree).reduce((n, u) => n + u.neurons, 0);
+  const calls = (rows: AiUsageRow[]) => `成功 ${rows.reduce((n, u) => n + u.calls - u.fails, 0)}回・失敗 ${rows.reduce((n, u) => n + u.fails, 0)}回`;
+  const pct = ai.limit > 0 ? Math.min(100, Math.round((used / ai.limit) * 100)) : 100;
+  return (
+    <section id="ai" class="mb-6 p-6 bg-slate-900/40 border border-slate-800 rounded-2xl">
+      <h2 class="text-sm font-bold text-white mb-4">AIの設定</h2>
+      <div class="grid md:grid-cols-2 gap-6">
+        <form method="post" action="/admin/ai" class="space-y-3">
+          {AI_MODES.map((m) => (
+            <label class="flex gap-3 items-start text-sm cursor-pointer">
+              <input type="radio" name="mode" value={m.id} checked={ai.mode === m.id} class="mt-1" />
+              <span>
+                <span class="font-bold text-slate-100">{m.label}</span>
+                <span class="block text-xs text-slate-400">{m.note}</span>
+              </span>
+            </label>
+          ))}
+          <button class="text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-lg">設定を保存</button>
+        </form>
+        <div class="text-xs text-slate-300 space-y-3">
+          <p>
+            <span class="font-bold text-slate-100">Gemini</span>　{ai.gemini ? `本日 ${calls(ai.usage.filter((u) => !isFree(u)))}` : 'APIキーが未登録です'}
+          </p>
+          <div>
+            <p>
+              <span class="font-bold text-slate-100">無料AI</span>　{ai.free ? `本日 ${calls(ai.usage.filter(isFree))}` : '未設定です'}
+            </p>
+            <div class="h-2 bg-slate-800 rounded-full mt-2 overflow-hidden">
+              <div class="h-full bg-emerald-500" style={`width:${pct}%`}></div>
+            </div>
+            <p class="text-slate-400 mt-1">
+              1日の上限の{pct}%を使用（{Math.round(used).toLocaleString('ja-JP')} / {ai.limit.toLocaleString('ja-JP')} Neurons）。毎日 朝9時に戻ります。
+            </p>
+          </div>
+          <form method="post" action="/admin/ai/test">
+            <button class="text-xs text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2 rounded-lg">両方のAIを動作テスト</button>
+          </form>
+          {test && (
+            <ul class="space-y-2">
+              {test.map((t) => (
+                <li class={`p-3 rounded-lg border break-words ${t.ok ? 'border-emerald-500/30 text-emerald-300' : 'border-red-500/30 text-red-300'}`}>
+                  <span class="font-bold">{t.name}：{t.ok ? '動作しました' : '動作しませんでした'}</span>
+                  <span class="block mt-1">{t.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
+
 export const AdminPage: FC<{
   users: AdminUserRow[];
   message?: string;
@@ -54,6 +118,8 @@ export const AdminPage: FC<{
   stats: AdminStats;
   errors: AdminErrorRow[];
   now: number;
+  ai: AiPanelProps;
+  aiTest?: { name: string; ok: boolean; detail: string }[];
 }> = (p) => {
   const byPlan = PLAN_IDS.map((id) => ({ id, n: p.users.filter((u) => normalizePlanId(u.plan_type) === id).length }));
   const isActive = (u: AdminUserRow) => !u.contract_until || u.contract_until >= p.now;
@@ -119,6 +185,8 @@ export const AdminPage: FC<{
             </ul>
           </div>
         )}
+
+        <AiPanel ai={p.ai} test={p.aiTest} />
 
         <div class="grid grid-cols-1 xl:grid-cols-4 gap-6">
           <div class="xl:col-span-1 space-y-6">

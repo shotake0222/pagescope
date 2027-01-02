@@ -10,15 +10,17 @@ import M0001 from '../../migrations/0001_init.sql';
 import M0002 from '../../migrations/0002_upgrade.sql';
 import M0003 from '../../migrations/0003_agency.sql';
 import M0004 from '../../migrations/0004_in_house.sql';
+import M0005 from '../../migrations/0005_ai.sql';
 
 const MIGRATIONS: { name: string; sql: string }[] = [
   { name: '0001_init.sql', sql: M0001 },
   { name: '0002_upgrade.sql', sql: M0002 },
   { name: '0003_agency.sql', sql: M0003 },
   { name: '0004_in_house.sql', sql: M0004 },
+  { name: '0005_ai.sql', sql: M0005 },
 ];
 
-const REQUIRED_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts', 'weekly_reports', 'clients', 'risk_findings', 'client_reports', 'members'];
+const REQUIRED_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts', 'weekly_reports', 'clients', 'risk_findings', 'client_reports', 'members', 'app_settings', 'ai_usage'];
 
 const INIT_TABLES = ['users', 'sessions', 'watch_targets', 'diff_histories', 'password_resets', 'login_attempts'];
 
